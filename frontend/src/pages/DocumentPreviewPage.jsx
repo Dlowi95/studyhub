@@ -61,7 +61,13 @@ export default function DocumentPreviewPage() {
 
         {document && document.status !== "approved" && (
           <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">
-            <strong>{document.status === "rejected" ? "Bản riêng · Tài liệu bị từ chối" : "Bản riêng · Đang chờ kiểm duyệt"}</strong>
+            <strong>
+              {document.status === "rejected"
+                ? document.moderationSource === "report"
+                  ? "Bản riêng · Tài liệu đã bị gỡ khỏi thư viện"
+                  : "Bản riêng · Tài liệu chưa được phê duyệt"
+                : "Bản riêng · Đang chờ kiểm duyệt"}
+            </strong>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
               Chỉ chủ sở hữu mới mở được bản này. {document.moderationNote || "Tài liệu chưa được công khai."}
             </p>

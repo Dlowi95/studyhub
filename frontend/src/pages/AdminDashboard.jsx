@@ -429,6 +429,7 @@ export default function AdminDashboard() {
   const [selectedReportForAction, setSelectedReportForAction] = useState(null);
   const [reportActionType, setReportActionType] = useState("resolve_reject"); // "resolve_reject" | "resolve_delete" | "dismiss"
   const [reportFeedbackText, setReportFeedbackText] = useState("");
+  const [reportUploaderReason, setReportUploaderReason] = useState("");
 
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [previewDocument, setPreviewDocument] = useState(null);
@@ -1006,18 +1007,54 @@ export default function AdminDashboard() {
     }
   };
 
+  const getDefaultReportTemplates = (report, actionType) => {
+    const reasonText = String(report?.reason || "").trim();
+    if (actionType === "resolve_delete") {
+      return {
+        uploaderReason: reasonText
+          ? `Tài liệu vi phạm nghiêm trọng quy định cộng đồng (${reasonText}).`
+          : "Tài liệu vi phạm nghiêm trọng quy định cộng đồng StudyHub.",
+        reporterFeedback:
+          "Cảm ơn bạn đã báo cáo. Ban quản trị đã xác minh và xóa vĩnh viễn tài liệu vi phạm khỏi hệ thống.",
+      };
+    }
+    if (actionType === "dismiss") {
+      return {
+        uploaderReason: "",
+        reporterFeedback:
+          "Cảm ơn bạn đã gửi phản ánh. Sau khi kiểm tra, báo cáo chưa đủ căn cứ xử lý nên tài liệu vẫn được giữ nguyên trên thư viện.",
+      };
+    }
+    return {
+      uploaderReason: reasonText
+        ? `Xác nhận vi phạm từ báo cáo cộng đồng (${reasonText}).`
+        : "Nội dung tài liệu không chính xác hoặc vi phạm quy định cộng đồng StudyHub.",
+      reporterFeedback:
+        "Cảm ơn bạn đã báo cáo. Ban quản trị đã xác minh và gỡ hiển thị tài liệu này khỏi thư viện StudyHub.",
+    };
+  };
+
   // --- Report Management Handlers ---
   const handleOpenReportModal = (report, actionType) => {
     setSelectedReportForAction(report);
     setReportActionType(actionType);
-    if (actionType === "resolve_reject") {
-      setReportFeedbackText("Tài liệu đã bị từ chối phê duyệt do vi phạm quy định cộng đồng StudyHub.");
-    } else if (actionType === "resolve_delete") {
-      setReportFeedbackText("Tài liệu vi phạm nghiêm trọng và đã bị xóa hoàn toàn khỏi hệ thống.");
-    } else if (actionType === "dismiss") {
-      setReportFeedbackText("Báo cáo không đủ căn cứ xử lý. Thao tác bỏ qua chỉ đóng báo cáo và không thay đổi trạng thái duyệt của tài liệu.");
-    }
+    const templates = getDefaultReportTemplates(report, actionType);
+    setReportUploaderReason(templates.uploaderReason);
+    setReportFeedbackText(templates.reporterFeedback);
     setReportModalOpen(true);
+  };
+
+  const handleSelectReportActionType = (nextAction) => {
+    if (nextAction === reportActionType) return;
+    const prevTemplates = getDefaultReportTemplates(selectedReportForAction, reportActionType);
+    const nextTemplates = getDefaultReportTemplates(selectedReportForAction, nextAction);
+    setReportActionType(nextAction);
+    if (!reportUploaderReason.trim() || reportUploaderReason.trim() === prevTemplates.uploaderReason) {
+      setReportUploaderReason(nextTemplates.uploaderReason);
+    }
+    if (!reportFeedbackText.trim() || reportFeedbackText.trim() === prevTemplates.reporterFeedback) {
+      setReportFeedbackText(nextTemplates.reporterFeedback);
+    }
   };
 
   const handleConfirmReportModal = async () => {
@@ -1033,6 +1070,7 @@ export default function AdminDashboard() {
         body: JSON.stringify({
           action,
           adminFeedback: reportFeedbackText.trim(),
+          ...(action !== "dismiss" ? { uploaderReason: reportUploaderReason.trim() } : {}),
         }),
       });
 
@@ -1041,10 +1079,16 @@ export default function AdminDashboard() {
         setSelectedReportForAction(null);
         fetchData();
         toast({
-          title: action === "dismiss" ? "Đã bỏ qua báo cáo" : "Đã xử lý báo cáo vi phạm",
+          title: action === "dismiss"
+            ? "Đã bỏ qua báo cáo"
+            : action === "resolve_delete"
+              ? "Đã xóa tài liệu vi phạm"
+              : "Đã gỡ hiển thị tài liệu vi phạm",
           description: action === "dismiss"
-            ? "Báo cáo đã đóng; trạng thái duyệt của tài liệu không bị thay đổi."
-            : "Tài liệu đã được xử lý theo quyết định vi phạm và người liên quan đã được thông báo.",
+            ? "Báo cáo đã đóng; tài liệu vẫn giữ nguyên trên thư viện."
+            : action === "resolve_delete"
+              ? "Tài liệu đã bị xóa vĩnh viễn và thông báo đã được gửi cho cả người báo cáo lẫn chủ bài đăng."
+              : "Tài liệu đã được gỡ khỏi thư viện và thông báo đã được gửi riêng cho chủ bài đăng lẫn người báo cáo.",
         });
       } else {
         const data = await reportRes.json();
@@ -3057,7 +3101,7 @@ export default function AdminDashboard() {
 
       {/* ================= DIALOG 2: REPORT ACTION & FEEDBACK MODAL ================= */}
       <Dialog open={reportModalOpen} onOpenChange={(open) => { if (!mutationRef.current) setReportModalOpen(open); }}>
-        <DialogContent className="sm:max-w-[440px] p-6 rounded-2xl bg-card border-border text-foreground text-left shadow-2xl">
+        <DialogContent className="sm:max-w-[500px] p-6 rounded-2xl bg-card border-border text-foreground text-left shadow-2xl">
           <DialogHeader className="space-y-1">
             <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
               <MessageSquareWarning className="w-4 h-4 text-primary" />
@@ -3070,26 +3114,87 @@ export default function AdminDashboard() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 pt-2">
-            <div className="p-3 rounded-xl bg-card border border-border/80 text-xs space-y-1">
-              <span className="font-semibold text-muted-foreground">Lý do thành viên báo cáo:</span>
+          <div className="space-y-3.5 pt-2">
+            <div className="p-3 rounded-xl bg-muted/60 border border-border/80 text-xs space-y-1">
+              <span className="font-semibold text-foreground">Lý do thành viên báo cáo:</span>
               <p className="text-muted-foreground">{selectedReportForAction?.reason}</p>
             </div>
 
+            {reportActionType !== "dismiss" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-foreground">
+                    Hình thức xử lý tài liệu
+                  </Label>
+                  <div className={`grid gap-2 ${isModerator ? "grid-cols-1" : "grid-cols-2"}`}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectReportActionType("resolve_reject")}
+                      className={`rounded-xl border p-2.5 text-left transition-colors ${
+                        reportActionType === "resolve_reject"
+                          ? "border-destructive bg-destructive/10 text-foreground"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted/60"
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-foreground">Gỡ hiển thị công khai</div>
+                      <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                        Ẩn khỏi thư viện, giữ bản riêng để người đăng xem lý do và sửa lại.
+                      </p>
+                    </button>
+                    {!isModerator && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectReportActionType("resolve_delete")}
+                        className={`rounded-xl border p-2.5 text-left transition-colors ${
+                          reportActionType === "resolve_delete"
+                            ? "border-destructive bg-destructive/10 text-foreground"
+                            : "border-border bg-card text-muted-foreground hover:bg-muted/60"
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-destructive">Xóa vĩnh viễn</div>
+                        <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                          Xóa hẳn tài liệu và tệp nguồn trên kho lưu trữ (vi phạm nặng).
+                        </p>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-foreground">
+                    Lý do gửi chủ bài đăng (ẩn danh người báo cáo)
+                  </Label>
+                  <textarea
+                    rows={2}
+                    value={reportUploaderReason}
+                    maxLength={2000}
+                    onChange={(e) => setReportUploaderReason(e.target.value)}
+                    placeholder="Nhập lý do gỡ/xóa tài liệu gửi tới chủ bài đăng..."
+                    className="w-full p-2.5 text-xs rounded-xl bg-card border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Hiển thị trong Thông báo và Hồ sơ của chủ bài đăng (không tiết lộ tên người báo cáo).
+                  </p>
+                </div>
+              </>
+            )}
+
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">
-                Ghi chú phản hồi cho người báo cáo (Notification)
+              <Label className="text-xs font-semibold text-foreground">
+                Phản hồi gửi người báo cáo
               </Label>
               <textarea
-                rows={3}
+                rows={2}
                 value={reportFeedbackText}
                 maxLength={2000}
                 onChange={(e) => setReportFeedbackText(e.target.value)}
-                placeholder="Nhập lý do xử lý hoặc lời nhắn gửi đến thành viên..."
+                placeholder="Nhập lời phản hồi gửi đến thành viên đã báo cáo..."
                 className="w-full p-2.5 text-xs rounded-xl bg-card border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
               />
               <p className="text-[11px] text-muted-foreground">
-                Lời nhắn này sẽ hiển thị trực tiếp trong hòm thư Thông báo của thành viên đã gửi báo cáo.
+                {reportActionType === "dismiss"
+                  ? "Tài liệu vẫn giữ nguyên trạng thái đã duyệt; chỉ thành viên báo cáo nhận được phản hồi này."
+                  : "Hiển thị trong Thông báo và mục Báo cáo của tôi cho thành viên đã gửi báo cáo."}
               </p>
             </div>
           </div>
@@ -3116,7 +3221,13 @@ export default function AdminDashboard() {
                   : "bg-destructive hover:bg-destructive text-destructive-foreground font-semibold"
               }
             >
-              {mutationKey.startsWith("report:") ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang xử lý…</> : "Xác nhận & Gửi thông báo"}
+              {mutationKey.startsWith("report:")
+                ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Đang xử lý…</>
+                : reportActionType === "resolve_delete"
+                  ? "Xóa vĩnh viễn & Gửi thông báo"
+                  : reportActionType === "resolve_reject"
+                    ? "Gỡ tài liệu & Gửi thông báo"
+                    : "Bỏ qua & Gửi phản hồi"}
             </Button>
           </DialogFooter>
         </DialogContent>

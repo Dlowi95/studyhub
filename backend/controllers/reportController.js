@@ -3,8 +3,9 @@ const Document = require('../models/Document');
 const Notification = require('../models/Notification');
 const mongoose = require('mongoose');
 const { removeDocument } = require('../utils/removeDocument');
-const { notifyDocumentStatus } = require('../utils/notificationService');
 const {
+  notifyDocumentRemovedFromReport,
+  notifyDocumentStatus,
   notifyReportStatus,
   notifyReportSubmitted,
 } = require('../utils/notificationService');
@@ -99,7 +100,7 @@ exports.checkReportStatus = async (req, res) => {
 exports.getMyReports = async (req, res) => {
   try {
     const reports = await Report.find({ reporterId: req.user._id })
-      .populate('documentId', 'title status uploaderId moderationNote')
+      .populate('documentId', 'title status uploaderId moderationNote moderationSource')
       .sort({ createdAt: -1 });
 
     const safeReports = reports.map((report) => {
@@ -117,6 +118,7 @@ exports.getMyReports = async (req, res) => {
         title: document.title,
         status: document.status,
         moderationNote: result.canViewDocument ? document.moderationNote : '',
+        moderationSource: result.canViewDocument ? document.moderationSource : '',
       };
       return result;
     });
@@ -151,7 +153,7 @@ exports.getAllReports = async (req, res) => {
 exports.updateReportStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { action, adminFeedback } = req.body;
+    const { action, adminFeedback, uploaderReason } = req.body;
     const actions = { resolve_reject: 'resolved', resolve_delete: 'resolved', dismiss: 'dismissed' };
     if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ message: 'Mã báo cáo không hợp lệ' });
     if (action !== undefined && !Object.hasOwn(actions, action)) {
@@ -165,6 +167,9 @@ exports.updateReportStatus = async (req, res) => {
     }
     if (adminFeedback !== undefined && (typeof adminFeedback !== 'string' || adminFeedback.length > 2000)) {
       return res.status(400).json({ message: 'Phản hồi tối đa 2.000 ký tự' });
+    }
+    if (uploaderReason !== undefined && (typeof uploaderReason !== 'string' || uploaderReason.length > 2000)) {
+      return res.status(400).json({ message: 'Lý do gửi người đăng tối đa 2.000 ký tự' });
     }
     const status = action ? actions[action] : req.body.status;
 
@@ -182,20 +187,45 @@ exports.updateReportStatus = async (req, res) => {
 
     const previousStatus = report.status;
     const documentId = report.documentId?._id;
+    const resolvedUploaderReason =
+      typeof uploaderReason === 'string' && uploaderReason.trim()
+        ? uploaderReason.trim()
+        : typeof adminFeedback === 'string' && adminFeedback.trim()
+          ? adminFeedback.trim()
+          : report.reason;
+
     if (documentId && (action === 'resolve_reject' || action === 'resolve_delete')) {
       const document = await Document.findById(documentId);
       if (!document) return res.status(409).json({ message: 'Tài liệu đã thay đổi, vui lòng tải lại báo cáo' });
       report.documentTitle = document.title;
       if (action === 'resolve_delete') {
+        const deletedSnapshot = {
+          _id: document._id,
+          title: document.title,
+          uploaderId: document.uploaderId,
+        };
         await removeDocument(document);
         report.documentId = null;
+        if (deletedSnapshot.uploaderId) {
+          await notifyDocumentRemovedFromReport({
+            document: deletedSnapshot,
+            reason: resolvedUploaderReason,
+            reportId: report._id,
+          }).catch((error) => {
+            console.error('Không thể tạo thông báo xóa tài liệu:', error.message);
+          });
+        }
       } else {
         const previousDocumentStatus = document.status;
         document.status = 'rejected';
-        document.moderationNote = typeof adminFeedback === 'string' && adminFeedback.trim() ? adminFeedback.trim() : report.reason;
+        document.moderationSource = 'report';
+        document.moderationNote = resolvedUploaderReason;
+        if (document.variantGroupId) {
+          document.variantFormatKey = undefined;
+        }
         await document.save();
         if (previousDocumentStatus !== 'rejected') await notifyDocumentStatus(document, 'rejected').catch((error) => {
-          console.error('Không thể tạo thông báo từ chối tài liệu:', error.message);
+          console.error('Không thể tạo thông báo gỡ tài liệu:', error.message);
         });
       }
     }

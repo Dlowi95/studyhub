@@ -188,6 +188,7 @@ exports.updateDocument = async (req, res) => {
         return res.status(400).json({ message: "Status không hợp lệ" });
       }
       document.status = status;
+      document.moderationSource = "review";
       applyModerationNote(document, status, req.body.moderationNote);
     }
     if (document.variantGroupId) {
@@ -303,6 +304,7 @@ exports.updateDocumentStatus = async (req, res) => {
     const previousStatus = document.status;
     applyModerationNote(document, status, req.body.moderationNote);
     document.status = status;
+    document.moderationSource = "review";
     if (document.variantGroupId) {
       document.variantFormatKey = status === "rejected" ? undefined : document.fileType;
     }

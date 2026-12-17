@@ -339,7 +339,8 @@ export default function MyReports({ embedded = false }) {
                       )}
                       {report.canViewDocument && documentStatus === "rejected" && report.documentId?.moderationNote && (
                         <p className="text-[11px] leading-5 text-destructive">
-                          Lý do từ chối tài liệu: {report.documentId.moderationNote}
+                          {report.documentId?.moderationSource === "report" ? "Lý do gỡ tài liệu: " : "Lý do từ chối tài liệu: "}
+                          {report.documentId.moderationNote}
                         </p>
                       )}
                     </div>

@@ -79,6 +79,11 @@ const documentSchema = new mongoose.Schema(
       default: "pending",
     },
     moderationNote: { type: String, trim: true, maxlength: 2000, default: "" },
+    moderationSource: {
+      type: String,
+      enum: ["review", "report"],
+      default: "review",
+    },
     viewCount: {
       type: Number,
       default: 0,

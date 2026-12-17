@@ -586,7 +586,7 @@ export default function Profile() {
                           {doc.status === "rejected" && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-destructive bg-destructive/10 px-2.5 py-0.5 rounded-lg border border-destructive/80 ">
                               <AlertCircle className="w-3.5 h-3.5 text-destructive " />
-                              Bị từ chối
+                              {doc.moderationSource === "report" ? "Đã gỡ do vi phạm" : "Bị từ chối"}
                             </span>
                           )}
                         </div>
@@ -595,7 +595,12 @@ export default function Profile() {
                         {doc.status === "approved" ? (
                           <Link to={`/documents/${doc._id}`} className="block text-foreground font-bold text-sm md:text-base hover:text-primary transition-colors line-clamp-1">{doc.title}</Link>
                         ) : <h3 className="text-sm font-bold text-foreground md:text-base">{doc.title}</h3>}
-                        {doc.status === "rejected" && doc.moderationNote && <p className="text-xs text-destructive ">Lý do từ chối: {doc.moderationNote}</p>}
+                        {doc.status === "rejected" && doc.moderationNote && (
+                          <p className="text-xs text-destructive ">
+                            {doc.moderationSource === "report" ? "Lý do gỡ tài liệu: " : "Lý do từ chối: "}
+                            {doc.moderationNote}
+                          </p>
+                        )}
 
                         {/* Description (if available) */}
                         {doc.description && (

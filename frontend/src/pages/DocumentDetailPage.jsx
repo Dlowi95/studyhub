@@ -58,6 +58,7 @@ const normalizeDocument = (doc) => ({
   avgRating: doc.avgRating || 0,
   uploaderId: doc.uploaderId,
   moderationNote: doc.moderationNote || "",
+  moderationSource: doc.moderationSource || "review",
   fileAvailable: doc.fileAvailable,
   fileIssue: doc.fileIssue || "",
   storageProvider: doc.storageProvider || "",
@@ -457,7 +458,13 @@ export default function DocumentDetailPage() {
 
       {/* 2. DOCUMENT STATUS BANNER */}
       {doc.status !== "approved" && <div className="rounded-2xl border border-warning/70 bg-warning/10 p-4 text-sm text-foreground">
-        <strong>{doc.status === "rejected" ? "Bản riêng · Tài liệu bị từ chối" : "Bản riêng · Đang chờ kiểm duyệt"}</strong>
+        <strong>
+          {doc.status === "rejected"
+            ? doc.moderationSource === "report"
+              ? "Bản riêng · Tài liệu đã bị gỡ khỏi thư viện"
+              : "Bản riêng · Tài liệu chưa được phê duyệt"
+            : "Bản riêng · Đang chờ kiểm duyệt"}
+        </strong>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
           Chỉ chủ sở hữu mới xem được tài liệu này. {doc.moderationNote || "Tài liệu chưa được công khai."}
         </p>

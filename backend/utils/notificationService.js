@@ -6,6 +6,18 @@ const Follow = require("../models/Follow");
 
 const sameId = (first, second) => String(first?._id || first || "") === String(second?._id || second || "");
 
+const formatReasonSentence = (reason) => {
+  const cleaned = String(reason || "").trim().replace(/[.。]+$/, "");
+  return cleaned ? ` Lý do: ${cleaned}.` : "";
+};
+
+const formatFeedbackSentence = (feedback) => {
+  const cleaned = String(feedback || "").trim();
+  if (!cleaned) return "";
+  const normalized = /[.!?…]$/.test(cleaned) ? cleaned : `${cleaned}.`;
+  return ` Phản hồi từ quản trị viên: “${normalized}”`;
+};
+
 const notifyReviewComment = async (review, document) => {
   const recipient = document?.uploaderId?._id || document?.uploaderId;
   if (!review?._id || !recipient || !review.comment?.trim() || sameId(recipient, review.userId)) return;
@@ -95,19 +107,43 @@ const notifyDocumentSubmitted = async (document) => {
 const notifyDocumentStatus = async (document, status) => {
   if (!document?._id || !document?.uploaderId || !["approved", "rejected"].includes(status)) return;
   const approved = status === "approved";
+  const removedByReport = !approved && document.moderationSource === "report";
+  const reasonSentence = formatReasonSentence(document.moderationNote);
   const uploaderNotification = upsertNotification({
     recipient: document.uploaderId?._id || document.uploaderId,
     eventKey: `document:${document._id}:status:${status}`,
     type: approved ? "document_approved" : "document_rejected",
-    title: approved ? "Tài liệu đã được phê duyệt" : "Tài liệu chưa được phê duyệt",
+    title: approved
+      ? "Tài liệu đã được phê duyệt"
+      : removedByReport
+        ? "Tài liệu đã bị gỡ khỏi thư viện"
+        : "Tài liệu chưa được phê duyệt",
     message: approved
       ? `Tài liệu “${document.title}” đã được công khai trên StudyHub.`
-      : `Tài liệu “${document.title}” đã bị từ chối.${document.moderationNote ? ` Lý do: ${document.moderationNote}.` : ""} Bạn có thể kiểm tra và tải lại bản phù hợp.`,
+      : removedByReport
+        ? `Tài liệu “${document.title}” đã bị gỡ hiển thị công khai sau khi ban quản trị xác minh báo cáo vi phạm.${reasonSentence} Bạn có thể xem lại trong Hồ sơ để chỉnh sửa và đăng tải bản phù hợp.`
+        : `Tài liệu “${document.title}” chưa được phê duyệt.${reasonSentence} Bạn có thể kiểm tra và tải lại bản phù hợp.`,
     link: approved ? `/documents/${document._id}` : "/profile",
     relatedDocumentId: document._id,
     createdAt: document.updatedAt || new Date(),
   });
   return uploaderNotification;
+};
+
+const notifyDocumentRemovedFromReport = async ({ document, reason, reportId }) => {
+  const uploaderId = document?.uploaderId?._id || document?.uploaderId;
+  if (!document?._id || !uploaderId || !reportId) return null;
+  const reasonSentence = formatReasonSentence(reason);
+  return upsertNotification({
+    recipient: uploaderId,
+    eventKey: `report:${reportId}:document:${document._id}:deleted`,
+    type: "document_rejected",
+    title: "Tài liệu đã bị xóa do vi phạm",
+    message: `Tài liệu “${document.title || "Tài liệu"}” đã bị xóa vĩnh viễn khỏi StudyHub sau khi xác minh báo cáo vi phạm.${reasonSentence}`,
+    link: "/profile",
+    relatedReportId: reportId,
+    createdAt: new Date(),
+  });
 };
 
 const notifyFollowersOfNewDocument = async (document) => {
@@ -151,9 +187,7 @@ const notifyReportStatus = async (report) => {
   if (!report?._id || !report?.reporterId || !["resolved", "dismissed"].includes(status)) return;
   const resolved = status === "resolved";
   const documentTitle = report.documentId?.title || report.documentTitle || "Tài liệu";
-  const feedback = report.adminFeedback
-    ? ` Ghi chú từ quản trị viên: “${report.adminFeedback}”.`
-    : "";
+  const feedback = formatFeedbackSentence(report.adminFeedback);
 
   await upsertNotification({
     recipient: report.reporterId?._id || report.reporterId,
@@ -161,7 +195,7 @@ const notifyReportStatus = async (report) => {
     type: resolved ? "report_resolved" : "report_dismissed",
     title: resolved ? "Báo cáo vi phạm đã được xử lý" : "Báo cáo vi phạm đã được xem xét",
     message: resolved
-      ? `Báo cáo của bạn về tài liệu “${documentTitle}” đã được chấp thuận và xử lý.${feedback}`
+      ? `Báo cáo của bạn về tài liệu “${documentTitle}” đã được xác minh và xử lý.${feedback}`
       : `Báo cáo của bạn về tài liệu “${documentTitle}” đã được xem xét và bỏ qua. Thao tác này chỉ đóng báo cáo, không thay đổi trạng thái duyệt của tài liệu.${feedback}`,
     link: "/my-reports",
     relatedDocumentId: report.documentId?._id || report.documentId,
@@ -235,6 +269,7 @@ const syncHistoricalNotificationsForUser = async (user) => {
 };
 
 module.exports = {
+  notifyDocumentRemovedFromReport,
   notifyDocumentStatus,
   notifyFollowersOfNewDocument,
   notifyDocumentSubmitted,

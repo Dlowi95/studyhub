@@ -896,6 +896,7 @@ exports.updateDocumentStatus = async (req, res) => {
     const previousStatus = doc.status;
     applyModerationNote(doc, status, req.body.moderationNote);
     doc.status = status;
+    doc.moderationSource = "review";
     if (doc.variantGroupId) {
       doc.variantFormatKey = status === "rejected" ? undefined : doc.fileType;
     }
