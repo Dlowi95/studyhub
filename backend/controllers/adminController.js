@@ -6,6 +6,10 @@ const { resolveSubject } = require("../utils/resolveSubject");
 const { applyModerationNote } = require("../utils/moderationNote");
 const { checkDocumentSource } = require("../utils/documentStorage");
 const {
+  attachAdminDuplicateSignals,
+  findExactApprovedDuplicate,
+} = require("../utils/duplicateDetection");
+const {
   sendDocumentPreviewError,
   sendSafeDocumentPreview,
 } = require("../utils/safeDocumentPreview");
@@ -55,7 +59,8 @@ exports.getAllDocuments = async (req, res) => {
       })
     );
 
-    res.json(items);
+    const itemsWithDuplicates = await attachAdminDuplicateSignals(items);
+    res.json(itemsWithDuplicates);
   } catch (error) {
     res.status(500).json({ message: "Server error fetching documents", error: error.message });
   }
@@ -192,6 +197,17 @@ exports.updateDocument = async (req, res) => {
     if (document.status === "approved" && (previousStatus !== "approved" || fileUrl !== undefined)) {
       const source = await checkDocumentSource(document, { verifyRemote: true });
       if (source.available === false) return res.status(409).json({ message: source.issue || "Tệp nguồn không khả dụng" });
+      const exactApproved = await findExactApprovedDuplicate({
+        fileHash: document.fileHash,
+        fileEtag: document.fileEtag,
+        excludeDocId: document._id,
+      });
+      if (exactApproved) {
+        return res.status(409).json({
+          message: `Không thể duyệt vì tệp này trùng nội dung tuyệt đối với tài liệu đã duyệt "${exactApproved.title}".`,
+          code: "DUPLICATE_APPROVED_DOCUMENT",
+        });
+      }
     }
     await document.save();
     if (document.variantGroupId) {
@@ -269,6 +285,17 @@ exports.updateDocumentStatus = async (req, res) => {
         return res.status(409).json({
           message: sourceStatus.issue || "Không thể duyệt vì tệp nguồn không còn khả dụng",
           code: "DOCUMENT_FILE_MISSING",
+        });
+      }
+      const exactApproved = await findExactApprovedDuplicate({
+        fileHash: document.fileHash,
+        fileEtag: document.fileEtag,
+        excludeDocId: document._id,
+      });
+      if (exactApproved) {
+        return res.status(409).json({
+          message: `Không thể duyệt vì tệp này trùng nội dung tuyệt đối với tài liệu đã duyệt "${exactApproved.title}".`,
+          code: "DUPLICATE_APPROVED_DOCUMENT",
         });
       }
     }

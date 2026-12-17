@@ -16,6 +16,13 @@ const {
   validateDocumentHeaderSample,
   validateDocumentMetadata,
 } = require("../utils/documentFileValidation");
+const {
+  computeBufferHashes,
+  findDuplicateSignals,
+  findExactApprovedDuplicate,
+  normalizeEtag,
+  normalizeSha256,
+} = require("../utils/duplicateDetection");
 const { checkDocumentSource, saveBufferToGridFs } = require("../utils/documentStorage");
 const {
   sendDocumentPreviewError,
@@ -151,8 +158,55 @@ const validateSubmissionMetadata = async ({ body, fileType }) => {
   };
 };
 
+exports.checkDuplicateDocument = async (req, res) => {
+  try {
+    const { fileHash, fileName, fileType, title, subjectId, subjectName, variantOf } = req.body || {};
+    const normalizedHash = normalizeSha256(fileHash);
+    const derivedType = fileType
+      ? String(fileType).trim().toUpperCase()
+      : typeof fileName === "string" && fileName.includes(".")
+        ? fileName.split(".").pop().trim().toUpperCase()
+        : "";
+
+    const signals = await findDuplicateSignals({
+      fileHash: normalizedHash,
+      title,
+      subjectId,
+      subjectName,
+      fileType: derivedType,
+      uploaderId: req.user?._id,
+      skipTitleCheck: Boolean(variantOf),
+    });
+
+    return res.json(signals);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Không thể kiểm tra trùng lặp tài liệu",
+      error: error.message,
+    });
+  }
+};
+
 exports.presignDocumentUpload = async (req, res) => {
   try {
+    const { fileName, contentType, fileSize, fileHash } = req.body || {};
+    const normalizedHash = normalizeSha256(fileHash);
+
+    if (normalizedHash) {
+      const duplicateCheck = await findDuplicateSignals({
+        fileHash: normalizedHash,
+        uploaderId: req.user?._id,
+        skipTitleCheck: true,
+      });
+      if (duplicateCheck.blocked) {
+        return res.status(409).json({
+          message: duplicateCheck.message,
+          code: duplicateCheck.code,
+          existingDocument: duplicateCheck.existingDocument,
+        });
+      }
+    }
+
     if (!r2Storage.isConfigured) {
       return res.json({
         mode: "proxy",
@@ -160,7 +214,6 @@ exports.presignDocumentUpload = async (req, res) => {
       });
     }
 
-    const { fileName, contentType, fileSize } = req.body || {};
     if (typeof fileName !== "string" || !fileName.trim()) {
       return res.status(400).json({ message: "Thiếu tên tệp tải lên" });
     }
@@ -194,6 +247,7 @@ exports.presignDocumentUpload = async (req, res) => {
         fileName: fileName.trim(),
         contentType: fileMeta.contentType,
         fileType: fileMeta.fileType,
+        ...(normalizedHash ? { fileHash: normalizedHash } : {}),
       },
       process.env.JWT_SECRET,
       { expiresIn: "15m" }
@@ -271,6 +325,25 @@ exports.completeDocumentUpload = async (req, res) => {
       return res.status(400).json({ message: signatureCheck.message });
     }
 
+    const fileHash = normalizeSha256(tokenPayload.fileHash);
+    const fileEtag = normalizeEtag(head.etag);
+
+    const duplicateCheck = await findDuplicateSignals({
+      fileHash,
+      fileEtag,
+      uploaderId: req.user?._id,
+      skipTitleCheck: true,
+    });
+    if (duplicateCheck.blocked) {
+      await deleteDocumentPhysicalFile(storedSource);
+      storedSource = null;
+      return res.status(409).json({
+        message: duplicateCheck.message,
+        code: duplicateCheck.code,
+        existingDocument: duplicateCheck.existingDocument,
+      });
+    }
+
     const submission = await validateSubmissionMetadata({
       body: req.body,
       fileType: signatureCheck.fileType,
@@ -293,6 +366,8 @@ exports.completeDocumentUpload = async (req, res) => {
       fileSize: head.contentLength,
       storageProvider,
       storageKey: tokenPayload.storageKey,
+      ...(fileHash ? { fileHash } : {}),
+      ...(fileEtag ? { fileEtag } : {}),
       ...submission.subject,
       variantGroupId: submission.variantRoot
         ? (submission.variantRoot.variantGroupId || submission.variantRoot._id)
@@ -396,6 +471,21 @@ exports.uploadDocument = async (req, res) => {
       }
     }
 
+    const { fileHash: bufferFileHash, fileEtag: bufferFileEtag } = computeBufferHashes(req.file.buffer);
+    const legacyDuplicateCheck = await findDuplicateSignals({
+      fileHash: bufferFileHash,
+      fileEtag: bufferFileEtag,
+      uploaderId: uploaderId || null,
+      skipTitleCheck: true,
+    });
+    if (legacyDuplicateCheck.blocked) {
+      return res.status(409).json({
+        message: legacyDuplicateCheck.message,
+        code: legacyDuplicateCheck.code,
+        existingDocument: legacyDuplicateCheck.existingDocument,
+      });
+    }
+
     let preallocatedDocId = null;
     if (r2Storage.isConfigured) {
       const storageKey = buildR2StorageKey(req.file.originalname);
@@ -458,6 +548,8 @@ exports.uploadDocument = async (req, res) => {
       fileSize: req.file.size || 0,
       storageProvider: storedSource.storageProvider,
       storageKey: storedSource.storageKey,
+      ...(bufferFileHash ? { fileHash: bufferFileHash } : {}),
+      ...(bufferFileEtag ? { fileEtag: bufferFileEtag } : {}),
       ...subject,
       variantGroupId: variantRoot ? (variantRoot.variantGroupId || variantRoot._id) : null,
       variantFormatKey: variantRoot ? fileValidation.fileType : undefined,
@@ -786,6 +878,17 @@ exports.updateDocumentStatus = async (req, res) => {
         return res.status(409).json({
           message: sourceStatus.issue || "Không thể duyệt vì tệp nguồn không còn khả dụng",
           code: "DOCUMENT_FILE_MISSING",
+        });
+      }
+      const exactApproved = await findExactApprovedDuplicate({
+        fileHash: doc.fileHash,
+        fileEtag: doc.fileEtag,
+        excludeDocId: doc._id,
+      });
+      if (exactApproved) {
+        return res.status(409).json({
+          message: `Không thể duyệt vì tệp này trùng nội dung tuyệt đối với tài liệu đã duyệt "${exactApproved.title}".`,
+          code: "DUPLICATE_APPROVED_DOCUMENT",
         });
       }
     }

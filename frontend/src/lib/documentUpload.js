@@ -30,6 +30,52 @@ export function validateUploadFile(file) {
   return "";
 }
 
+export async function computeFileSha256(file) {
+  if (!file || typeof crypto === "undefined" || !crypto.subtle) return "";
+  try {
+    const buffer = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", buffer);
+    return Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return "";
+  }
+}
+
+export async function checkDocumentDuplicate({
+  fileHash,
+  fileName,
+  fileType,
+  title,
+  subjectName,
+  variantOf,
+  apiUrl,
+  token,
+  signal,
+}) {
+  if (!token) return null;
+  const response = await fetch(`${apiUrl}/documents/check-duplicate`, {
+    method: "POST",
+    signal,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      fileHash: fileHash || undefined,
+      fileName: fileName || undefined,
+      fileType: fileType || undefined,
+      title: title?.trim() || undefined,
+      subjectName: subjectName?.trim() || undefined,
+      variantOf: variantOf || undefined,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return null;
+  return data;
+}
+
 function putFileToPresignedUrl(uploadUrl, file, contentType, onUploadProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -67,6 +113,7 @@ function putFileToPresignedUrl(uploadUrl, file, contentType, onUploadProgress) {
 
 export async function uploadDocumentFile({
   file,
+  fileHash: providedHash,
   title,
   description,
   subjectName,
@@ -77,6 +124,7 @@ export async function uploadDocumentFile({
   onUploadProgress,
 }) {
   const contentType = inferContentType(file);
+  const fileHash = providedHash || (await computeFileSha256(file));
   const metadataPayload = variantOf
     ? { variantOf }
     : {
@@ -98,12 +146,16 @@ export async function uploadDocumentFile({
       fileName: file.name,
       contentType,
       fileSize: file.size,
+      ...(fileHash ? { fileHash } : {}),
     }),
   });
 
   const presignData = await presignRes.json().catch(() => ({}));
   if (!presignRes.ok) {
-    throw new Error(presignData.message || "Không thể khởi tạo phiên tải lên tài liệu.");
+    const error = new Error(presignData.message || "Không thể khởi tạo phiên tải lên tài liệu.");
+    error.code = presignData.code;
+    error.existingDocument = presignData.existingDocument;
+    throw error;
   }
 
   if (presignData.mode === "direct" && presignData.uploadUrl && presignData.uploadToken) {
@@ -115,7 +167,7 @@ export async function uploadDocumentFile({
       onUploadProgress
     );
 
-    // 3. Confirm upload with backend to verify file signature and save metadata
+    // 3. Confirm upload with backend to verify file signature, R2 ETag, and save metadata
     const completeRes = await fetch(`${apiUrl}/documents/upload/complete`, {
       method: "POST",
       headers: {
@@ -130,7 +182,10 @@ export async function uploadDocumentFile({
 
     const completeData = await completeRes.json().catch(() => ({}));
     if (!completeRes.ok) {
-      throw new Error(completeData.message || "Không thể hoàn tất lưu tài liệu.");
+      const error = new Error(completeData.message || "Không thể hoàn tất lưu tài liệu.");
+      error.code = completeData.code;
+      error.existingDocument = completeData.existingDocument;
+      throw error;
     }
     return completeData.document;
   }
@@ -157,7 +212,10 @@ export async function uploadDocumentFile({
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.message || "Upload thất bại.");
+    const error = new Error(data.message || "Upload thất bại.");
+    error.code = data.code;
+    error.existingDocument = data.existingDocument;
+    throw error;
   }
   return data.document;
 }

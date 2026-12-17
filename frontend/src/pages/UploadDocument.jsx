@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { fallbackSubjects, uploadDocumentFile, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
+import DuplicateCheckBanner from "@/components/DuplicateCheckBanner";
+import { checkDocumentDuplicate, computeFileSha256, fallbackSubjects, uploadDocumentFile, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
 
 const SUBJECT_OPTIONS = fallbackSubjects;
 
@@ -33,6 +34,9 @@ export default function UploadDocument() {
   const [tags, setTags] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState(null);
+  const [fileHash, setFileHash] = useState("");
+  const [duplicateChecking, setDuplicateChecking] = useState(false);
+  const [duplicateResult, setDuplicateResult] = useState(null);
   const [batchFiles, setBatchFiles] = useState([]);
   const [batchSummary, setBatchSummary] = useState(null);
   const [uploadProgress, setUploadProgress] = useState({ completed: 0, total: 0 });
@@ -102,6 +106,71 @@ export default function UploadDocument() {
     };
   }, [apiUrl, resourceQuery, uploadMode]);
 
+  useEffect(() => {
+    if (!file || uploadMode === "batch") {
+      const clearTimer = window.setTimeout(() => {
+        setFileHash("");
+        setDuplicateResult(null);
+        setDuplicateChecking(false);
+      }, 0);
+      return () => window.clearTimeout(clearTimer);
+    }
+
+    let cancelled = false;
+    const hashFile = async () => {
+      setDuplicateChecking(true);
+      const nextHash = await computeFileSha256(file);
+      if (!cancelled) setFileHash(nextHash);
+    };
+    void hashFile();
+    return () => {
+      cancelled = true;
+    };
+  }, [file, uploadMode]);
+
+  useEffect(() => {
+    if (!file || uploadMode === "batch") return undefined;
+    const token = localStorage.getItem("token");
+    if (!token) return undefined;
+
+    const resolvedSubject = subject === "Khác" ? customSubject.trim() : subject;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setDuplicateChecking(true);
+      try {
+        const result = await checkDocumentDuplicate({
+          fileHash,
+          fileName: file.name,
+          title: uploadMode === "new" ? title : undefined,
+          subjectName: uploadMode === "new" ? resolvedSubject : undefined,
+          variantOf: uploadMode === "variant" ? selectedResource?.id || selectedResource?._id : undefined,
+          apiUrl,
+          token,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setDuplicateResult(result);
+      } catch (checkError) {
+        if (checkError?.name !== "AbortError" && !controller.signal.aborted) {
+          setDuplicateResult(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) setDuplicateChecking(false);
+      }
+    }, fileHash ? 250 : 50);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [apiUrl, file, fileHash, title, subject, customSubject, uploadMode, selectedResource]);
+
+  const handleSwitchToVariant = (target) => {
+    setUploadMode("variant");
+    setSelectedResource(target);
+    setDuplicateResult(null);
+    setError("");
+  };
+
   const handleFileSelect = (selectedFile) => {
     if (!selectedFile) return;
 
@@ -162,6 +231,10 @@ export default function UploadDocument() {
       setError("Vui lòng chọn file tài liệu cần tải lên.");
       return;
     }
+    if (uploadMode !== "batch" && duplicateResult?.blocked) {
+      setError(duplicateResult.message || "Tài liệu này đã tồn tại trên StudyHub.");
+      return;
+    }
     if (uploadMode === "variant" && !selectedResource) {
       setError("Hãy tìm và chọn bài giảng cần bổ sung định dạng.");
       return;
@@ -213,6 +286,7 @@ export default function UploadDocument() {
 
       await uploadDocumentFile({
         file,
+        fileHash,
         ...(uploadMode === "variant"
           ? { variantOf: selectedResource.id || selectedResource._id }
           : {
@@ -461,6 +535,14 @@ export default function UploadDocument() {
             </div>
           </div>
 
+          {uploadMode !== "batch" && file && (
+            <DuplicateCheckBanner
+              checking={duplicateChecking}
+              result={duplicateResult}
+              onSwitchToVariant={handleSwitchToVariant}
+            />
+          )}
+
           {uploadMode === "batch" && batchFiles.length > 0 && (
             <section className="max-h-64 space-y-2 overflow-y-auto rounded-2xl border border-border bg-card p-4" aria-label="Danh sách bài giảng đã chọn">
               <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold">Đặt tên từng bài ({batchFiles.length})</h3><button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => fileInputRef.current?.click()}>Chọn lại file</button></div>
@@ -576,7 +658,7 @@ export default function UploadDocument() {
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || (uploadMode !== "batch" && (duplicateChecking || Boolean(duplicateResult?.blocked)))}
               className="rounded-xl text-xs font-semibold px-6 h-10 shadow-xs"
             >
               {loading ? (

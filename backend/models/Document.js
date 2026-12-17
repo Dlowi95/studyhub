@@ -37,6 +37,14 @@ const documentSchema = new mongoose.Schema(
       default: undefined,
       index: true,
     },
+    fileHash: {
+      type: String,
+      default: undefined,
+    },
+    fileEtag: {
+      type: String,
+      default: undefined,
+    },
     subjectId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Subject",
@@ -93,6 +101,8 @@ documentSchema.index({ uploaderId: 1, status: 1, createdAt: -1, _id: -1 });
 documentSchema.index({ status: 1, createdAt: -1 });
 documentSchema.index({ subjectName: 1, fileType: 1 });
 documentSchema.index({ viewCount: -1, downloadCount: -1 });
+documentSchema.index({ fileHash: 1, status: 1 });
+documentSchema.index({ fileEtag: 1, status: 1 });
 documentSchema.index(
   { variantGroupId: 1, variantFormatKey: 1 },
   { unique: true, partialFilterExpression: { variantFormatKey: { $type: "string" } } }

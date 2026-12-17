@@ -4,6 +4,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "..", ".env") });
 
 const Document = require("../models/Document");
 const r2Storage = require("../config/r2Storage");
+const { computeBufferHashes } = require("../utils/duplicateDetection");
 const {
   deleteGridFsFile,
   parseDocumentSource,
@@ -113,10 +114,13 @@ const run = async () => {
       const baseOrigin = String(process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || (originMatch ? originMatch[1] : "")).replace(/\/$/, "");
       const nextFileUrl = baseOrigin ? `${baseOrigin}/api/files/doc/${doc._id}` : `/api/files/doc/${doc._id}`;
 
+      const { fileHash, fileEtag } = computeBufferHashes(buffer);
       doc.storageProvider = r2Storage.getStorageProviderName();
       doc.storageKey = storageKey;
       doc.fileUrl = nextFileUrl;
       doc.fileSize = buffer.length;
+      if (fileHash) doc.fileHash = fileHash;
+      if (fileEtag) doc.fileEtag = fileEtag;
       await doc.save();
 
       if (deleteGridFs) {

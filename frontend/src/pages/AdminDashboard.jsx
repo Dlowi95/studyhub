@@ -2109,10 +2109,27 @@ export default function AdminDashboard() {
                           <TableRow key={doc._id || doc.id} className="border-border/60 hover:bg-card/40">
                             <TableCell className="font-semibold text-foreground max-w-xs" title={doc.title}>
                               <div className="truncate">{doc.title}</div>
-                              {doc.fileAvailable === false && (
-                                <span className="mt-1 inline-flex text-[10px] font-medium text-destructive">
-                                  Thiếu tệp nguồn
-                                </span>
+                              {(doc.fileAvailable === false || doc.duplicateSignal) && (
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                  {doc.fileAvailable === false && (
+                                    <span className="inline-flex text-[10px] font-medium text-destructive">
+                                      Thiếu tệp nguồn
+                                    </span>
+                                  )}
+                                  {doc.duplicateSignal && (
+                                    <Badge
+                                      variant="outline"
+                                      title={doc.duplicateSignal.detail}
+                                      className={
+                                        doc.duplicateSignal.severity === "high"
+                                          ? "border-destructive/40 bg-destructive/10 text-destructive text-[10px]"
+                                          : "border-warning/40 bg-warning/10 text-warning text-[10px]"
+                                      }
+                                    >
+                                      {doc.duplicateSignal.label}
+                                    </Badge>
+                                  )}
+                                </div>
                               )}
                             </TableCell>
                             <TableCell>
@@ -2283,10 +2300,27 @@ export default function AdminDashboard() {
                           <TableRow key={doc._id || doc.id} className="border-border/60 hover:bg-card/40">
                             <TableCell className="font-semibold text-foreground max-w-xs" title={doc.title}>
                               <div className="truncate">{doc.title}</div>
-                              {doc.fileAvailable === false && (
-                                <span className="mt-1 inline-flex text-[10px] font-medium text-destructive">
-                                  Thiếu tệp nguồn
-                                </span>
+                              {(doc.fileAvailable === false || doc.duplicateSignal) && (
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                  {doc.fileAvailable === false && (
+                                    <span className="inline-flex text-[10px] font-medium text-destructive">
+                                      Thiếu tệp nguồn
+                                    </span>
+                                  )}
+                                  {doc.duplicateSignal && (
+                                    <Badge
+                                      variant="outline"
+                                      title={doc.duplicateSignal.detail}
+                                      className={
+                                        doc.duplicateSignal.severity === "high"
+                                          ? "border-destructive/40 bg-destructive/10 text-destructive text-[10px]"
+                                          : "border-warning/40 bg-warning/10 text-warning text-[10px]"
+                                      }
+                                    >
+                                      {doc.duplicateSignal.label}
+                                    </Badge>
+                                  )}
+                                </div>
                               )}
                             </TableCell>
                             <TableCell>
@@ -2320,7 +2354,16 @@ export default function AdminDashboard() {
                                 )}
                                 <Button
                                   size="sm"
-                                  disabled={doc.fileAvailable === false || Boolean(mutationKey)}
+                                  disabled={
+                                    doc.fileAvailable === false ||
+                                    doc.duplicateSignal?.kind === "approved_exact" ||
+                                    Boolean(mutationKey)
+                                  }
+                                  title={
+                                    doc.duplicateSignal?.kind === "approved_exact"
+                                      ? doc.duplicateSignal.detail
+                                      : undefined
+                                  }
                                   onClick={() => handleApproveDoc(doc._id || doc.id)}
                                   className="h-8 px-3 bg-primary hover:bg-primary text-primary-foreground rounded-lg text-xs font-semibold cursor-pointer"
                                 >
@@ -2719,6 +2762,29 @@ export default function AdminDashboard() {
                 Xem trước, không tự tải xuống
               </Badge>
             </div>
+            {previewDocument?.duplicateSignal && (
+              <div
+                className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                  previewDocument.duplicateSignal.severity === "high"
+                    ? "border-destructive/30 bg-destructive/10 text-destructive"
+                    : "border-warning/35 bg-warning/10 text-warning"
+                }`}
+              >
+                <span className="font-medium">
+                  <strong>{previewDocument.duplicateSignal.label}:</strong> {previewDocument.duplicateSignal.detail}
+                </span>
+                {previewDocument.duplicateSignal.matchedId && (
+                  <a
+                    href={`/documents/${previewDocument.duplicateSignal.matchedId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 font-semibold underline hover:opacity-80"
+                  >
+                    Mở bài gốc
+                  </a>
+                )}
+              </div>
+            )}
           </DialogHeader>
 
           <div className="flex-1 min-h-0 bg-card/70 p-3">

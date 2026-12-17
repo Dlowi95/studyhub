@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const upload = require("../middleware/uploadDocument");
 const {
+  checkDuplicateDocument,
   presignDocumentUpload,
   completeDocumentUpload,
   uploadDocument,
@@ -20,6 +21,13 @@ const {
 } = require("../controllers/documentController");
 const { authenticateToken, optionalAuthenticateToken, authorizeRoles } = require("../middleware/auth");
 const { uploadsAvailability } = require("../middleware/systemAvailability");
+
+router.post(
+  "/check-duplicate",
+  authenticateToken,
+  uploadsAvailability,
+  checkDuplicateDocument
+);
 
 router.post(
   "/upload/presign",

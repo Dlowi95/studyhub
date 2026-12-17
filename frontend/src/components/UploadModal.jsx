@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2, ShieldCheck, ArrowRight, ArrowLeft, Layers3, Search, X, Files } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { fallbackSubjects, uploadDocumentFile, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
+import DuplicateCheckBanner from "@/components/DuplicateCheckBanner";
+import { checkDocumentDuplicate, computeFileSha256, fallbackSubjects, uploadDocumentFile, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
 
 const defaultSubjectOptions = fallbackSubjects;
 
@@ -18,6 +19,9 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
   const [docType, setDocType] = useState("Đề thi");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState(null);
+  const [fileHash, setFileHash] = useState("");
+  const [duplicateChecking, setDuplicateChecking] = useState(false);
+  const [duplicateResult, setDuplicateResult] = useState(null);
   const [batchFiles, setBatchFiles] = useState([]);
   const [batchSummary, setBatchSummary] = useState(null);
   const [uploadProgress, setUploadProgress] = useState({ completed: 0, total: 0 });
@@ -104,6 +108,70 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
     };
   }, [isOpen, resourceQuery, uploadMode]);
 
+  useEffect(() => {
+    if (!isOpen || !file || uploadMode === "batch") {
+      const clearTimer = window.setTimeout(() => {
+        setFileHash("");
+        setDuplicateResult(null);
+        setDuplicateChecking(false);
+      }, 0);
+      return () => window.clearTimeout(clearTimer);
+    }
+
+    let cancelled = false;
+    const hashFile = async () => {
+      setDuplicateChecking(true);
+      const nextHash = await computeFileSha256(file);
+      if (!cancelled) setFileHash(nextHash);
+    };
+    void hashFile();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, file, uploadMode]);
+
+  useEffect(() => {
+    if (!isOpen || !file || uploadMode === "batch") return undefined;
+    const token = localStorage.getItem("token");
+    if (!token) return undefined;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setDuplicateChecking(true);
+      try {
+        const result = await checkDocumentDuplicate({
+          fileHash,
+          fileName: file.name,
+          title: uploadMode === "new" ? title : undefined,
+          subjectName: uploadMode === "new" ? subject : undefined,
+          variantOf: uploadMode === "variant" ? selectedResource?._id || selectedResource?.id : undefined,
+          apiUrl: API_URL,
+          token,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setDuplicateResult(result);
+      } catch (checkError) {
+        if (checkError?.name !== "AbortError" && !controller.signal.aborted) {
+          setDuplicateResult(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) setDuplicateChecking(false);
+      }
+    }, fileHash ? 250 : 50);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, file, fileHash, title, subject, uploadMode, selectedResource]);
+
+  const handleSwitchToVariant = (target) => {
+    setUploadMode("variant");
+    setSelectedResource(target);
+    setDuplicateResult(null);
+    setError("");
+  };
+
   const handleFileSelect = (selectedFile) => {
     if (selectedFile) {
       const validationError = validateUploadFile(selectedFile);
@@ -138,6 +206,10 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
       return;
     }
     if (step === 2) {
+      if (uploadMode !== "batch" && duplicateResult?.blocked) {
+        setError(duplicateResult.message || "Tài liệu này đã tồn tại trên StudyHub.");
+        return;
+      }
       if ((uploadMode === "new" && (!title.trim() || !subject))
         || (uploadMode === "batch" && (!batchFiles.length || !subject || batchFiles.some((item) => !item.title.trim())))
         || (uploadMode === "variant" && !selectedResource)) {
@@ -215,6 +287,7 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
 
       const uploadedDocument = await uploadDocumentFile({
         file,
+        fileHash,
         ...(uploadMode === "variant"
           ? { variantOf: selectedResource._id || selectedResource.id }
           : {
@@ -245,6 +318,8 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
         setSubject("");
         setDescription("");
         setFile(null);
+        setFileHash("");
+        setDuplicateResult(null);
         setBatchFiles([]);
         setBatchSummary(null);
         setSelectedResource(null);
@@ -269,6 +344,8 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
     setError("");
     setBatchFiles([]);
     setFile(null);
+    setFileHash("");
+    setDuplicateResult(null);
     setBatchSummary(null);
     setUploadProgress({ completed: 0, total: 0 });
     setSelectedResource(null);
@@ -387,15 +464,22 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                     <p className="text-[10px] text-muted-foreground">Mỗi file sẽ tạo một bài riêng và được kiểm duyệt riêng.</p>
                   </section>
                 ) : file && (
-                  <div className="flex items-center justify-between p-2.5 bg-primary/10 rounded-xl border border-primary text-xs">
-                    <span className="font-semibold text-primary truncate max-w-xs">{file.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="text-primary hover:underline font-medium text-[11px]"
-                    >
-                      Đổi file
-                    </button>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between p-2.5 bg-primary/10 rounded-xl border border-primary text-xs">
+                      <span className="font-semibold text-primary truncate max-w-xs">{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setStep(1)}
+                        className="text-primary hover:underline font-medium text-[11px]"
+                      >
+                        Đổi file
+                      </button>
+                    </div>
+                    <DuplicateCheckBanner
+                      checking={duplicateChecking}
+                      result={duplicateResult}
+                      onSwitchToVariant={handleSwitchToVariant}
+                    />
                   </div>
                 )}
 
@@ -541,6 +625,7 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                   type="button"
                   size="sm"
                   onClick={handleNextStep}
+                  disabled={uploadMode !== "batch" && (duplicateChecking || Boolean(duplicateResult?.blocked))}
                   className="bg-primary hover:bg-primary/90 text-primary-foreground"
                 >
                   <span>Tiếp tục</span>
@@ -551,7 +636,7 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                   type="button"
                   size="sm"
                   onClick={handleSubmit}
-                  disabled={loading}
+                  disabled={loading || (uploadMode !== "batch" && (duplicateChecking || Boolean(duplicateResult?.blocked)))}
                   className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
                 >
                   {loading ? (
