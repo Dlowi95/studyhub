@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2, ShieldCheck, ArrowRight, ArrowLeft, Layers3, Search, X, Files } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { fallbackSubjects, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
+import { fallbackSubjects, uploadDocumentFile, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
 
 const defaultSubjectOptions = fallbackSubjects;
 
@@ -208,35 +208,24 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
         return;
       }
 
-      const formData = new FormData();
-      if (uploadMode === "variant") {
-        formData.append("variantOf", selectedResource._id || selectedResource.id);
-      } else {
-        formData.append("title", title.trim());
-        formData.append("description", description || `${docType} - ${subject}`);
-        formData.append("subjectName", subject);
-        formData.append("tags", subject);
-      }
-      formData.append("file", file);
-
       const token = localStorage.getItem("token");
       if (!token) {
         throw new Error("Bạn cần đăng nhập để upload tài liệu");
       }
 
-      const res = await fetch(`${API_URL}/documents/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
+      const uploadedDocument = await uploadDocumentFile({
+        file,
+        ...(uploadMode === "variant"
+          ? { variantOf: selectedResource._id || selectedResource.id }
+          : {
+              title: title.trim(),
+              description: description || `${docType} - ${subject}`,
+              subjectName: subject,
+              tags: subject,
+            }),
+        apiUrl: API_URL,
+        token,
       });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || "Upload thất bại");
-      }
 
       setLoading(false);
       setSuccess(true);
@@ -246,8 +235,8 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
           ? "Định dạng mới đang chờ được kiểm duyệt riêng."
           : "Tài liệu của bạn đã được chuyển đến ban quản trị để kiểm duyệt trước khi công khai.",
       });
-      window.dispatchEvent(new CustomEvent("documentUploaded", { detail: data.document }));
-      onUploadSuccess?.(data.document);
+      window.dispatchEvent(new CustomEvent("documentUploaded", { detail: uploadedDocument }));
+      onUploadSuccess?.(uploadedDocument);
 
       setTimeout(() => {
         setSuccess(false);
@@ -360,7 +349,7 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                 }} className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-border hover:border-primary/50 hover:bg-muted rounded-2xl cursor-pointer transition-all">
                   <UploadCloud className="w-10 h-10 text-muted-foreground mb-2" />
                   <span className="text-xs font-semibold text-foreground ">{uploadMode === "batch" ? "Chọn nhiều file hoặc kéo thả vào đây" : "Nhấp để tải file lên hoặc kéo thả vào đây"}</span>
-                  <span className="text-[11px] text-muted-foreground mt-1">PDF, DOCX, PPTX, XLSX, TXT · tối đa 25MB mỗi file</span>
+                  <span className="text-[11px] text-muted-foreground mt-1">PDF, DOCX, PPTX, XLSX, TXT · tối đa 100MB mỗi file</span>
                   <input
                     type="file"
                     accept=".pdf,.docx,.pptx,.xlsx,.txt"

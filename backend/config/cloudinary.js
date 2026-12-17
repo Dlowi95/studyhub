@@ -25,7 +25,10 @@ if (isConfigured) {
     api_secret: apiSecret,
   });
 } else {
-  console.warn("Cloudinary is not configured. Uploads will use MongoDB GridFS storage.");
+  const hasR2 = Boolean(process.env.S3_ENDPOINT && process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY);
+  if (!hasR2) {
+    console.warn("Cloud object storage is not configured. Uploads will use MongoDB GridFS storage.");
+  }
 }
 
 module.exports = Object.assign(cloudinary, { isConfigured });

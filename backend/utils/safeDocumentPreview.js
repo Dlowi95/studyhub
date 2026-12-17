@@ -1,5 +1,6 @@
 const { extractOfficePreview } = require("./officePreview");
 const { readDocumentSource } = require("./documentStorage");
+const r2Storage = require("../config/r2Storage");
 
 const previewMimeTypes = {
   pdf: "application/pdf",
@@ -19,7 +20,7 @@ const getDocumentPreviewFormat = (document = {}) => {
   return "";
 };
 
-const sendSafeDocumentPreview = async (document, res) => {
+const sendSafeDocumentPreview = async (document, res, options = {}) => {
   const format = getDocumentPreviewFormat(document);
   if (!format) {
     const error = new Error("Định dạng này chưa hỗ trợ xem trước an toàn");
@@ -28,7 +29,30 @@ const sendSafeDocumentPreview = async (document, res) => {
     throw error;
   }
 
-  const buffer = await readDocumentSource(document.fileUrl);
+  const isR2Document =
+    ["r2", "s3"].includes(document?.storageProvider) &&
+    Boolean(document?.storageKey) &&
+    r2Storage.isConfigured;
+
+  if (format === "pdf" && options.allowDirectUrl && isR2Document) {
+    const meta = await r2Storage.headR2Object(document.storageKey);
+    const url = await r2Storage.createPresignedGetUrl({
+      storageKey: document.storageKey,
+      fileName: document.fileName || "tai-lieu.pdf",
+      contentType: "application/pdf",
+      disposition: "inline",
+      expiresIn: 900,
+    });
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.json({
+      mode: "pdf-url",
+      url,
+      expiresIn: 900,
+      fileSize: meta.contentLength,
+    });
+  }
+
+  const buffer = await readDocumentSource(document);
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
 

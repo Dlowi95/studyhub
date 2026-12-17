@@ -5,7 +5,9 @@ import BrandMark from "@/components/BrandMark";
 import PageHeading from "@/components/PageHeading";
 import Pagination from "@/components/Pagination";
 import ThemeToggle from "@/components/ThemeToggle";
-import { useCallback, useEffect, useRef, useState } from "react";
+
+const PdfCanvasViewer = lazy(() => import("@/components/PdfCanvasViewer"));
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Table,
@@ -432,6 +434,8 @@ export default function AdminDashboard() {
   const [previewDocument, setPreviewDocument] = useState(null);
   const [previewMode, setPreviewMode] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewPdfData, setPreviewPdfData] = useState(null);
+  const [previewPdfUrl, setPreviewPdfUrl] = useState("");
   const [previewText, setPreviewText] = useState("");
   const [extractedPreview, setExtractedPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -715,6 +719,8 @@ export default function AdminDashboard() {
     setPreviewDocument(null);
     setPreviewMode("");
     setPreviewUrl("");
+    setPreviewPdfData(null);
+    setPreviewPdfUrl("");
     setPreviewText("");
     setExtractedPreview(null);
     setPreviewLoading(false);
@@ -732,6 +738,8 @@ export default function AdminDashboard() {
     setPreviewModalOpen(true);
     setPreviewMode("");
     setPreviewUrl("");
+    setPreviewPdfData(null);
+    setPreviewPdfUrl("");
     setPreviewText("");
     setExtractedPreview(null);
     setPreviewError("");
@@ -765,7 +773,8 @@ export default function AdminDashboard() {
     setPreviewLoading(true);
     try {
       const documentId = doc._id || doc.id;
-      const response = await fetch(`${apiUrl}/admin/documents/${documentId}/preview`, {
+      const previewQuery = extension === "pdf" ? "?mode=url" : "";
+      const response = await fetch(`${apiUrl}/admin/documents/${documentId}/preview${previewQuery}`, {
         headers: getAuthHeaders(),
         signal: controller.signal,
       });
@@ -782,12 +791,22 @@ export default function AdminDashboard() {
         setPreviewText(await response.text());
         setPreviewMode("text");
       } else {
-        const sourceBlob = await response.blob();
-        const objectUrl = URL.createObjectURL(
-          new Blob([sourceBlob], { type: "application/pdf" })
-        );
-        setPreviewUrl(objectUrl);
-        setPreviewMode("pdf");
+        const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+        if (contentType.includes("application/json")) {
+          const payload = await response.json();
+          if (controller.signal.aborted) return;
+          if (payload?.mode === "pdf-url" && payload?.url) {
+            setPreviewPdfUrl(payload.url);
+            setPreviewMode("pdf");
+          } else {
+            throw new Error(payload?.message || "Không thể tạo liên kết xem trước PDF");
+          }
+        } else {
+          const arrayBuffer = await response.arrayBuffer();
+          if (controller.signal.aborted) return;
+          setPreviewPdfData(new Uint8Array(arrayBuffer));
+          setPreviewMode("pdf");
+        }
       }
     } catch (error) {
       if (error.name !== "AbortError") {
@@ -2720,12 +2739,22 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            {!previewLoading && !previewError && previewMode === "pdf" && previewUrl && (
-              <iframe
-                src={previewUrl}
-                title={`Bản xem trước ${previewDocument?.title || "tài liệu PDF"}`}
-                className="w-full h-full rounded-xl border border-border bg-card"
-              />
+            {!previewLoading && !previewError && previewMode === "pdf" && (previewPdfUrl || previewPdfData) && (
+              <Suspense
+                fallback={(
+                  <div className="h-full flex flex-col items-center justify-center gap-3 text-muted-foreground">
+                    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                    <p className="text-xs">Đang tải trình xem PDF...</p>
+                  </div>
+                )}
+              >
+                <PdfCanvasViewer
+                  url={previewPdfUrl || undefined}
+                  data={previewPdfData || undefined}
+                  title={previewDocument?.title || "Tài liệu PDF"}
+                  className="h-full rounded-xl"
+                />
+              </Suspense>
             )}
 
             {!previewLoading && !previewError && previewMode === "office" && previewUrl && (

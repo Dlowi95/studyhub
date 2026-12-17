@@ -2,9 +2,12 @@ const express = require("express");
 const router = express.Router();
 const upload = require("../middleware/uploadDocument");
 const {
+  presignDocumentUpload,
+  completeDocumentUpload,
   uploadDocument,
   getDocuments,
   getDocumentById,
+  getDocumentDownloadUrl,
   getDocumentVariants,
   getDocumentStats,
   getMyDocuments,
@@ -17,6 +20,20 @@ const {
 } = require("../controllers/documentController");
 const { authenticateToken, optionalAuthenticateToken, authorizeRoles } = require("../middleware/auth");
 const { uploadsAvailability } = require("../middleware/systemAvailability");
+
+router.post(
+  "/upload/presign",
+  authenticateToken,
+  uploadsAvailability,
+  presignDocumentUpload
+);
+
+router.post(
+  "/upload/complete",
+  authenticateToken,
+  uploadsAvailability,
+  completeDocumentUpload
+);
 
 router.post(
   "/upload",
@@ -40,6 +57,7 @@ router.get("/my", authenticateToken, getMyDocuments);
 router.get("/suggestions", getSearchSuggestions);
 router.get("/", getDocuments);
 router.get("/:id/variants", getDocumentVariants);
+router.get("/:id/download-url", optionalAuthenticateToken, getDocumentDownloadUrl);
 router.get("/:id/preview", optionalAuthenticateToken, previewDocument);
 router.get("/:id", optionalAuthenticateToken, getDocumentById);
 

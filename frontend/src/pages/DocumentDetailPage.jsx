@@ -279,30 +279,52 @@ export default function DocumentDetailPage() {
     setIsDownloading(true);
 
     try {
-      const requestedFileUrl = new URL(safeUrl, window.location.origin);
-      const apiOrigin = new URL(apiUrl, window.location.origin).origin;
-      const fileRequestOptions = requestedFileUrl.origin === apiOrigin
-        ? { headers: interactionHeaders() }
-        : undefined;
-      const fileResponse = await fetch(safeUrl, fileRequestOptions);
-      if (!fileResponse.ok) {
-        throw new Error(`Máy chủ trả về lỗi ${fileResponse.status}`);
-      }
+      if (["r2", "s3"].includes(docItem.storageProvider)) {
+        const signedRes = await fetch(
+          `${apiUrl}/documents/${docItem.id}/download-url?filename=${encodeURIComponent(downloadName)}`,
+          { headers: interactionHeaders() }
+        );
+        const signedData = await signedRes.json().catch(() => ({}));
+        if (!signedRes.ok) {
+          throw new Error(signedData.message || `Máy chủ trả về lỗi ${signedRes.status}`);
+        }
+        if (signedData.direct && signedData.url) {
+          const downloadLink = document.createElement("a");
+          downloadLink.href = signedData.url;
+          downloadLink.rel = "noopener noreferrer";
+          downloadLink.style.display = "none";
+          document.body.appendChild(downloadLink);
+          downloadLink.click();
+          downloadLink.remove();
+        } else {
+          throw new Error("Không nhận được liên kết tải trực tiếp từ kho lưu trữ");
+        }
+      } else {
+        const requestedFileUrl = new URL(safeUrl, window.location.origin);
+        const apiOrigin = new URL(apiUrl, window.location.origin).origin;
+        const fileRequestOptions = requestedFileUrl.origin === apiOrigin
+          ? { headers: interactionHeaders() }
+          : undefined;
+        const fileResponse = await fetch(safeUrl, fileRequestOptions);
+        if (!fileResponse.ok) {
+          throw new Error(`Máy chủ trả về lỗi ${fileResponse.status}`);
+        }
 
-      const fileBlob = await fileResponse.blob();
-      if (!fileBlob.size) {
-        throw new Error("File tải về không có dữ liệu");
-      }
+        const fileBlob = await fileResponse.blob();
+        if (!fileBlob.size) {
+          throw new Error("File tải về không có dữ liệu");
+        }
 
-      const objectUrl = URL.createObjectURL(fileBlob);
-      const downloadLink = document.createElement("a");
-      downloadLink.href = objectUrl;
-      downloadLink.download = downloadName;
-      downloadLink.style.display = "none";
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      downloadLink.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+        const objectUrl = URL.createObjectURL(fileBlob);
+        const downloadLink = document.createElement("a");
+        downloadLink.href = objectUrl;
+        downloadLink.download = downloadName;
+        downloadLink.style.display = "none";
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        downloadLink.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      }
     } catch (downloadError) {
       toast({
         variant: "destructive",

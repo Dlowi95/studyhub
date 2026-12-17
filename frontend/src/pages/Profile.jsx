@@ -538,7 +538,7 @@ export default function Profile() {
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {searchQuery || statusFilter !== "all"
                       ? "Hãy thử tìm kiếm với từ khóa khác hoặc bỏ chọn bộ lọc trạng thái."
-                      : "Chọn học phần và gửi tệp tối đa 25 MB. Bạn có thể theo dõi kết quả duyệt ngay tại đây."}
+                      : "Chọn học phần và gửi tệp tối đa 100 MB. Bạn có thể theo dõi kết quả duyệt ngay tại đây."}
                   </p>
                 </div>
                 {searchQuery || statusFilter !== "all" ? (

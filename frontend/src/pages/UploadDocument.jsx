@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { fallbackSubjects, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
+import { fallbackSubjects, uploadDocumentFile, uploadDocumentsIndividually, validateUploadFile } from "@/lib/documentUpload";
 
 const SUBJECT_OPTIONS = fallbackSubjects;
 
@@ -211,30 +211,19 @@ export default function UploadDocument() {
         return;
       }
 
-      const formData = new FormData();
-      if (uploadMode === "variant") {
-        formData.append("variantOf", selectedResource.id || selectedResource._id);
-      } else {
-        formData.append("title", title.trim());
-        formData.append("description", description.trim() || `${docType} - ${finalSubject}`);
-        formData.append("subjectName", finalSubject);
-        formData.append("tags", tags ? tags : finalSubject);
-      }
-      formData.append("file", file);
-
-      const response = await fetch(`${apiUrl}/documents/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        body: formData,
+      await uploadDocumentFile({
+        file,
+        ...(uploadMode === "variant"
+          ? { variantOf: selectedResource.id || selectedResource._id }
+          : {
+              title: title.trim(),
+              description: description.trim() || `${docType} - ${finalSubject}`,
+              subjectName: finalSubject,
+              tags: tags ? tags : finalSubject,
+            }),
+        apiUrl,
+        token,
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Lỗi tải lên tài liệu");
-      }
 
       setSuccess(true);
 
@@ -464,7 +453,7 @@ export default function UploadDocument() {
                       Kéo thả tệp tài liệu vào đây hoặc <span className="text-primary underline">chọn tệp từ máy tính</span>
                     </p>
                     <p className="text-xs text-muted-foreground ">
-                      Hỗ trợ PDF, DOCX, PPTX, XLSX, TXT (tối đa 25MB mỗi file)
+                      Hỗ trợ PDF, DOCX, PPTX, XLSX, TXT (tối đa 100MB mỗi file)
                     </p>
                   </div>
                 </>

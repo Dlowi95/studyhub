@@ -258,7 +258,7 @@ export default function Home({ onOpenAuth, user, uploadsEnabled = true }) {
       </section>
 
       <section className="library-share" id="how-it-works">
-        <div><h2>Chia sẻ tài liệu với lớp</h2><p>Chọn học phần và gửi tệp tối đa 25 MB. Bài sẽ xuất hiện trong thư viện sau khi được duyệt.</p></div>
+        <div><h2>Chia sẻ tài liệu với lớp</h2><p>Chọn học phần và gửi tệp tối đa 100 MB. Bài sẽ xuất hiện trong thư viện sau khi được duyệt.</p></div>
         {uploadsEnabled && documents.length > 0 && (
           <button type="button" className="paper-button paper-button-primary" onClick={handleUploadClick}><UploadCloud size={19} />Đăng tài liệu</button>
         )}

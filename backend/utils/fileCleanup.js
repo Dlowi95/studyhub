@@ -1,5 +1,6 @@
 const fs = require("fs");
 const cloudinary = require("../config/cloudinary");
+const r2Storage = require("../config/r2Storage");
 const { deleteGridFsFile, parseDocumentSource } = require("./documentStorage");
 
 /**
@@ -11,10 +12,15 @@ const deleteDocumentPhysicalFile = async (source) => {
   if (!fileUrl || typeof fileUrl !== "string") return;
 
   try {
-    const parsedSource = parseDocumentSource(fileUrl);
+    const parsedSource = parseDocumentSource(source);
     const storageKey = typeof source === "object" && source?.storageKey
       ? source.storageKey
       : parsedSource.storageKey;
+
+    if ((["r2", "s3"].includes(source?.storageProvider) || parsedSource.kind === "r2") && storageKey) {
+      await r2Storage.deleteR2Object(storageKey);
+      return;
+    }
 
     if ((source?.storageProvider === "gridfs" || parsedSource.kind === "gridfs") && storageKey) {
       await deleteGridFsFile(storageKey);

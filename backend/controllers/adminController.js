@@ -45,7 +45,7 @@ exports.getAllDocuments = async (req, res) => {
 
     const items = await Promise.all(
       documents.map(async (document) => {
-        const sourceStatus = await checkDocumentSource(document.fileUrl);
+        const sourceStatus = await checkDocumentSource(document);
         return {
           ...document.toObject(),
           fileAvailable: sourceStatus.available,
@@ -82,7 +82,9 @@ exports.previewDocument = async (req, res) => {
       return res.status(404).json({ message: "Tài liệu không tồn tại" });
     }
 
-    return await sendSafeDocumentPreview(document, res);
+    return await sendSafeDocumentPreview(document, res, {
+      allowDirectUrl: req.query?.mode === "url",
+    });
   } catch (error) {
     return sendDocumentPreviewError(res, error);
   }
@@ -188,7 +190,7 @@ exports.updateDocument = async (req, res) => {
     }
 
     if (document.status === "approved" && (previousStatus !== "approved" || fileUrl !== undefined)) {
-      const source = await checkDocumentSource(document.fileUrl);
+      const source = await checkDocumentSource(document, { verifyRemote: true });
       if (source.available === false) return res.status(409).json({ message: source.issue || "Tệp nguồn không khả dụng" });
     }
     await document.save();
@@ -262,7 +264,7 @@ exports.updateDocumentStatus = async (req, res) => {
     }
 
     if (status === "approved") {
-      const sourceStatus = await checkDocumentSource(document.fileUrl);
+      const sourceStatus = await checkDocumentSource(document, { verifyRemote: true });
       if (sourceStatus.available === false) {
         return res.status(409).json({
           message: sourceStatus.issue || "Không thể duyệt vì tệp nguồn không còn khả dụng",

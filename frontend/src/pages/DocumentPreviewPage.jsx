@@ -45,7 +45,7 @@ export default function DocumentPreviewPage() {
         </Link>
       </Button>
 
-      <section className="paper-panel space-y-5 p-4 sm:p-7">
+      <section className="paper-panel space-y-5 p-3 sm:p-7">
         <header className="flex min-w-0 items-start gap-3 border-b border-border pb-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <FileText size={20} />

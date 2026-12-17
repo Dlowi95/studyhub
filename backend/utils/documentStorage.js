@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
 const { GridFSBucket, ObjectId } = require("mongodb");
+const r2Storage = require("../config/r2Storage");
 
 const uploadDirectory = path.resolve(__dirname, "..", "uploads");
 const bucketName = "documentFiles";
@@ -28,7 +29,21 @@ const toObjectId = (value) => {
   return new ObjectId(String(value));
 };
 
-const parseDocumentSource = (fileUrl = "") => {
+const parseDocumentSource = (sourceInput = "") => {
+  if (
+    sourceInput &&
+    typeof sourceInput === "object" &&
+    ["r2", "s3"].includes(sourceInput.storageProvider) &&
+    sourceInput.storageKey
+  ) {
+    return {
+      kind: "r2",
+      storageProvider: sourceInput.storageProvider,
+      storageKey: String(sourceInput.storageKey),
+    };
+  }
+
+  const fileUrl = typeof sourceInput === "string" ? sourceInput : sourceInput?.fileUrl || "";
   let parsedUrl;
   try {
     parsedUrl = new URL(String(fileUrl), "http://studyhub.local");
@@ -39,6 +54,11 @@ const parseDocumentSource = (fileUrl = "") => {
   const gridFsMatch = parsedUrl.pathname.match(/^\/api\/files\/([a-f\d]{24})\/?$/i);
   if (gridFsMatch) {
     return { kind: "gridfs", storageKey: gridFsMatch[1] };
+  }
+
+  const r2DocMatch = parsedUrl.pathname.match(/^\/api\/files\/doc\/([a-f\d]{24})\/?$/i);
+  if (r2DocMatch) {
+    return { kind: "r2-doc", documentId: r2DocMatch[1] };
   }
 
   if (parsedUrl.pathname.startsWith("/uploads/")) {
@@ -154,8 +174,12 @@ const readGridFsBuffer = async (storageKey, maxSize = defaultMaxSize) => {
   });
 };
 
-const readDocumentSource = async (fileUrl, maxSize = defaultMaxSize) => {
-  const source = parseDocumentSource(fileUrl);
+const readDocumentSource = async (sourceInput, maxSize = defaultMaxSize) => {
+  const source = parseDocumentSource(sourceInput);
+
+  if (source.kind === "r2") {
+    return r2Storage.readR2Buffer(source.storageKey, maxSize);
+  }
 
   if (source.kind === "local") {
     let stats;
@@ -214,9 +238,26 @@ const readDocumentSource = async (fileUrl, maxSize = defaultMaxSize) => {
   );
 };
 
-const checkDocumentSource = async (fileUrl) => {
-  const source = parseDocumentSource(fileUrl);
+const checkDocumentSource = async (sourceInput, { verifyRemote = false } = {}) => {
+  const source = parseDocumentSource(sourceInput);
   try {
+    if (source.kind === "r2") {
+      if (!r2Storage.isConfigured) {
+        return {
+          available: null,
+          storage: source.storageProvider || "r2",
+          issue: "Kho lưu trữ Cloudflare R2 chưa được cấu hình.",
+        };
+      }
+      if (!verifyRemote) {
+        return { available: true, storage: source.storageProvider || "r2", issue: "" };
+      }
+      await r2Storage.headR2Object(source.storageKey);
+      return { available: true, storage: source.storageProvider || "r2", issue: "" };
+    }
+    if (source.kind === "r2-doc") {
+      return { available: true, storage: "r2", issue: "" };
+    }
     if (source.kind === "local") {
       const stats = await fs.promises.stat(source.localPath);
       return {
@@ -271,5 +312,6 @@ module.exports = {
   openGridFsDownloadStream,
   parseDocumentSource,
   readDocumentSource,
+  readGridFsBuffer,
   saveBufferToGridFs,
 };

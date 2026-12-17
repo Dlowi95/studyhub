@@ -29,7 +29,7 @@ const documentSchema = new mongoose.Schema(
     },
     storageProvider: {
       type: String,
-      enum: ["cloudinary", "gridfs", "local", "external"],
+      enum: ["r2", "s3", "cloudinary", "gridfs", "local", "external"],
       default: undefined,
     },
     storageKey: {

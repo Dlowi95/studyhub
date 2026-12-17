@@ -190,7 +190,7 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[420px] p-0 overflow-hidden border-border bg-card text-foreground shadow-xl rounded-2xl">
+      <DialogContent className="sm:max-w-[420px] p-0 gap-0 overflow-hidden border-border bg-card text-foreground shadow-xl rounded-2xl">
         {/* Modal Top Header */}
         <div className="bg-muted p-6 pb-4 border-b border-border/80 ">
           <div className="mb-5"><BrandMark /></div>
@@ -220,14 +220,14 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
             </button>
           </div>
 
-          <DialogHeader className="text-left space-y-1">
-            <DialogTitle className="text-lg font-bold text-foreground ">
+          <DialogHeader className="text-left space-y-0">
+            <DialogTitle className="text-lg font-bold text-foreground">
               {tab === "login" ? "Đăng nhập" : "Đăng ký tài khoản"}
             </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground ">
+            <DialogDescription className="sr-only">
               {tab === "login"
-                ? "Nhập email và mật khẩu của bạn để truy cập tài khoản."
-                : "Điền thông tin bên dưới để tạo tài khoản StudyHub mới."}
+                ? "Đăng nhập vào tài khoản StudyHub của bạn."
+                : "Tạo tài khoản StudyHub mới."}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -263,11 +263,12 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
           </Button>
 
           {/* Divider */}
-          <div className="relative flex items-center justify-center">
-            <div className="border-t border-border w-full"></div>
-            <span className="bg-card px-3 text-[11px] font-semibold tracking-wider uppercase text-muted-foreground absolute">
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-border" />
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-muted-foreground">
               hoặc email
             </span>
+            <div className="h-px flex-1 bg-border" />
           </div>
 
           {/* Alerts */}
@@ -311,7 +312,7 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
               <Input
                 id="auth-email"
                 type="email"
-                placeholder="ten@example.com"
+                placeholder="Nhập email của bạn"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

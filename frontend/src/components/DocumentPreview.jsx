@@ -1,5 +1,5 @@
 import { API_URL } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import {
   AlertCircle,
   Download,
@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { normalizeFileUrl } from "@/lib/file-url";
 import { interactionHeaders } from "@/lib/interaction";
+
+const PdfCanvasViewer = lazy(() => import("./PdfCanvasViewer"));
 
 const SAFE_PREVIEW_FORMATS = new Set(["pdf", "txt", "docx", "pptx", "xlsx"]);
 const LEGACY_OFFICE_FORMATS = new Set(["doc", "ppt", "xls"]);
@@ -83,7 +85,8 @@ function DownloadFallback({ document, message, onDownload, allowDownload = true 
 export default function DocumentPreview({ document, onDownload, onAvailabilityChange }) {
   const [loading, setLoading] = useState(false);
   const [previewMode, setPreviewMode] = useState("");
-  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewPdfData, setPreviewPdfData] = useState(null);
+  const [previewPdfUrl, setPreviewPdfUrl] = useState("");
   const [previewText, setPreviewText] = useState("");
   const [extractedPreview, setExtractedPreview] = useState(null);
   const [previewError, setPreviewError] = useState("");
@@ -102,12 +105,12 @@ export default function DocumentPreview({ document, onDownload, onAvailabilityCh
 
     const controller = new AbortController();
     let cancelled = false;
-    let objectUrl = "";
 
     const loadPreview = async () => {
       setLoading(true);
       setPreviewMode("");
-      setPreviewUrl("");
+      setPreviewPdfData(null);
+      setPreviewPdfUrl("");
       setPreviewText("");
       setExtractedPreview(null);
       setPreviewError("");
@@ -124,7 +127,8 @@ export default function DocumentPreview({ document, onDownload, onAvailabilityCh
       }
 
       try {
-        const response = await fetch(`${API_URL}/documents/${documentId}/preview`, {
+        const previewQuery = format === "pdf" ? "?mode=url" : "";
+        const response = await fetch(`${API_URL}/documents/${documentId}/preview${previewQuery}`, {
           signal: controller.signal,
           headers: interactionHeaders(),
         });
@@ -147,11 +151,22 @@ export default function DocumentPreview({ document, onDownload, onAvailabilityCh
           setPreviewText(text);
           setPreviewMode("text");
         } else {
-          const blob = await response.blob();
-          if (cancelled) return;
-          objectUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
-          setPreviewUrl(objectUrl);
-          setPreviewMode("pdf");
+          const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+          if (contentType.includes("application/json")) {
+            const payload = await response.json();
+            if (cancelled) return;
+            if (payload?.mode === "pdf-url" && payload?.url) {
+              setPreviewPdfUrl(payload.url);
+              setPreviewMode("pdf");
+            } else {
+              throw new Error(payload?.message || "Không thể tạo liên kết xem trước PDF");
+            }
+          } else {
+            const arrayBuffer = await response.arrayBuffer();
+            if (cancelled) return;
+            setPreviewPdfData(new Uint8Array(arrayBuffer));
+            setPreviewMode("pdf");
+          }
         }
 
         onAvailabilityChange?.({ state: "available", message: "" });
@@ -171,7 +186,6 @@ export default function DocumentPreview({ document, onDownload, onAvailabilityCh
     return () => {
       cancelled = true;
       controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [document, documentId, format, onAvailabilityChange, retryKey]);
 
@@ -214,8 +228,8 @@ export default function DocumentPreview({ document, onDownload, onAvailabilityCh
             <RefreshCw className="h-4 w-4" />
             Kiểm tra lại
           </Button>
-          {!fileMissing && (
-            <Button size="sm" onClick={() => onDownload?.(document)}>
+          {!fileMissing && onDownload && (
+            <Button size="sm" onClick={() => onDownload(document)}>
               <Download className="h-4 w-4" />
               Tải tài liệu
             </Button>
@@ -225,11 +239,23 @@ export default function DocumentPreview({ document, onDownload, onAvailabilityCh
     );
   }
 
-  if (previewMode === "pdf" && previewUrl) {
+  if (previewMode === "pdf" && (previewPdfUrl || previewPdfData)) {
     return (
-      <div className="h-[650px] w-full overflow-hidden rounded-2xl border border-border bg-muted ">
-        <iframe src={`${previewUrl}#toolbar=0`} title={document.title} className="h-full w-full" />
-      </div>
+      <Suspense
+        fallback={(
+          <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-muted text-muted-foreground">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <span className="text-xs font-semibold">Đang tải trình xem PDF...</span>
+          </div>
+        )}
+      >
+        <PdfCanvasViewer
+          url={previewPdfUrl || undefined}
+          data={previewPdfData || undefined}
+          title={document.title}
+          onDownload={onDownload ? () => onDownload(document) : undefined}
+        />
+      </Suspense>
     );
   }
 
