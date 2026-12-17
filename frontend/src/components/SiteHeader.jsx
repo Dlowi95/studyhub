@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Bell, CheckCheck, LogOut, Menu, X, UploadCloud, ShieldCheck, ArrowUpRight } from "lucide-react";
 import BrandMark from "./BrandMark";
 import ThemeToggle from "./ThemeToggle";
+import { normalizeFileUrl } from "@/lib/file-url";
 
 export default function SiteHeader({ user, token, onOpenAuth, onUpload, onLogout, notifications, unreadCount, onFetchNotifications, onReadAll, onNotificationClick, uploadsEnabled = true }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -86,7 +87,7 @@ export default function SiteHeader({ user, token, onOpenAuth, onUpload, onLogout
                 )}
               </div>
               {manages && <Link className="header-admin" to="/admin" aria-label="Mở trang quản trị"><ShieldCheck size={17} /><span>Quản trị</span></Link>}
-              <Link className="header-avatar" to="/profile" aria-label="Hồ sơ của tôi">{user.avatarUrl ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" /> : user.name?.[0]?.toUpperCase() || "S"}</Link>
+              <Link className="header-avatar" to="/profile" aria-label="Hồ sơ của tôi">{user.avatarUrl ? <img src={normalizeFileUrl(user.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : user.name?.[0]?.toUpperCase() || "S"}</Link>
               <button type="button" className="icon-button header-logout" onClick={onLogout} aria-label="Đăng xuất"><LogOut size={18} /></button>
             </>
           )}

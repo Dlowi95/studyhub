@@ -50,6 +50,7 @@ export async function checkDocumentDuplicate({
   title,
   subjectName,
   variantOf,
+  excludeDocId,
   apiUrl,
   token,
   signal,
@@ -69,6 +70,7 @@ export async function checkDocumentDuplicate({
       title: title?.trim() || undefined,
       subjectName: subjectName?.trim() || undefined,
       variantOf: variantOf || undefined,
+      excludeDocId: excludeDocId || undefined,
     }),
   });
   const data = await response.json().catch(() => ({}));
@@ -217,6 +219,104 @@ export async function uploadDocumentFile({
     error.existingDocument = data.existingDocument;
     throw error;
   }
+  return data.document;
+}
+
+export async function resubmitDocumentFile({
+  documentId,
+  file,
+  fileHash: providedHash,
+  title,
+  description,
+  subjectName,
+  tags,
+  apiUrl,
+  token,
+  onUploadProgress,
+}) {
+  const metadataPayload = {
+    title: title?.trim(),
+    description: description?.trim() || "",
+    subjectName,
+    tags,
+  };
+
+  if (file) {
+    const contentType = inferContentType(file);
+    const fileHash = providedHash || (await computeFileSha256(file));
+
+    const presignRes = await fetch(`${apiUrl}/documents/upload/presign`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ...metadataPayload,
+        excludeDocId: documentId,
+        fileName: file.name,
+        contentType,
+        fileSize: file.size,
+        ...(fileHash ? { fileHash } : {}),
+      }),
+    });
+
+    const presignData = await presignRes.json().catch(() => ({}));
+    if (!presignRes.ok) {
+      throw new Error(presignData.message || "Không thể khởi tạo phiên tải tệp mới.");
+    }
+
+    if (presignData.mode === "direct" && presignData.uploadUrl && presignData.uploadToken) {
+      await putFileToPresignedUrl(
+        presignData.uploadUrl,
+        file,
+        presignData.contentType || contentType,
+        onUploadProgress
+      );
+
+      const res = await fetch(`${apiUrl}/documents/${documentId}/resubmit`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...metadataPayload,
+          uploadToken: presignData.uploadToken,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Không thể gửi duyệt lại tài liệu.");
+      return data.document;
+    }
+
+    const formData = new FormData();
+    formData.append("title", metadataPayload.title || "");
+    formData.append("description", metadataPayload.description);
+    formData.append("subjectName", metadataPayload.subjectName || "");
+    if (metadataPayload.tags !== undefined) formData.append("tags", metadataPayload.tags);
+    formData.append("file", file);
+
+    const res = await fetch(`${apiUrl}/documents/${documentId}/resubmit`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || "Không thể gửi duyệt lại tài liệu.");
+    return data.document;
+  }
+
+  const res = await fetch(`${apiUrl}/documents/${documentId}/resubmit`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(metadataPayload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể gửi duyệt lại tài liệu.");
   return data.document;
 }
 

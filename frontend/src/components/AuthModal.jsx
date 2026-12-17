@@ -48,11 +48,12 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
     const apiUrl = API_URL;
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       if (tab === "login") {
         const res = await fetch(`${apiUrl}/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email: normalizedEmail, password }),
         });
 
         const data = await res.json();
@@ -77,10 +78,13 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
           }
         }, 600);
       } else {
+        if (password.length < 6) {
+          throw new Error("Mật khẩu phải có ít nhất 6 ký tự");
+        }
         const res = await fetch(`${apiUrl}/auth/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, password }),
+          body: JSON.stringify({ name: name.trim(), email: normalizedEmail, password }),
         });
 
         const data = await res.json();
@@ -325,12 +329,16 @@ export default function AuthModal({ isOpen, onClose, initialTab = "login" }) {
                 <Label htmlFor="auth-password" className="text-xs font-semibold text-foreground ">
                   Mật khẩu
                 </Label>
+                {tab === "register" && (
+                  <span className="text-[11px] text-muted-foreground">Tối thiểu 6 ký tự</span>
+                )}
               </div>
               <div className="relative">
                 <Input
                   id="auth-password"
                   type={showPassword ? "text" : "password"}
                   placeholder="••••••••"
+                  minLength={tab === "register" ? 6 : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required

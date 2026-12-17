@@ -160,13 +160,14 @@ const validateSubmissionMetadata = async ({ body, fileType }) => {
 
 exports.checkDuplicateDocument = async (req, res) => {
   try {
-    const { fileHash, fileName, fileType, title, subjectId, subjectName, variantOf } = req.body || {};
+    const { fileHash, fileName, fileType, title, subjectId, subjectName, variantOf, excludeDocId } = req.body || {};
     const normalizedHash = normalizeSha256(fileHash);
     const derivedType = fileType
       ? String(fileType).trim().toUpperCase()
       : typeof fileName === "string" && fileName.includes(".")
         ? fileName.split(".").pop().trim().toUpperCase()
         : "";
+    const safeExcludeId = mongoose.isObjectIdOrHexString(excludeDocId) ? excludeDocId : undefined;
 
     const signals = await findDuplicateSignals({
       fileHash: normalizedHash,
@@ -175,7 +176,8 @@ exports.checkDuplicateDocument = async (req, res) => {
       subjectName,
       fileType: derivedType,
       uploaderId: req.user?._id,
-      skipTitleCheck: Boolean(variantOf),
+      excludeDocId: safeExcludeId,
+      skipTitleCheck: Boolean(variantOf || safeExcludeId),
     });
 
     return res.json(signals);
@@ -189,13 +191,15 @@ exports.checkDuplicateDocument = async (req, res) => {
 
 exports.presignDocumentUpload = async (req, res) => {
   try {
-    const { fileName, contentType, fileSize, fileHash } = req.body || {};
+    const { fileName, contentType, fileSize, fileHash, excludeDocId } = req.body || {};
     const normalizedHash = normalizeSha256(fileHash);
+    const safeExcludeId = mongoose.isObjectIdOrHexString(excludeDocId) ? excludeDocId : undefined;
 
     if (normalizedHash) {
       const duplicateCheck = await findDuplicateSignals({
         fileHash: normalizedHash,
         uploaderId: req.user?._id,
+        excludeDocId: safeExcludeId,
         skipTitleCheck: true,
       });
       if (duplicateCheck.blocked) {
@@ -855,6 +859,259 @@ exports.previewDocument = async (req, res) => {
     });
   } catch (error) {
     return sendDocumentPreviewError(res, error);
+  }
+};
+
+exports.resubmitMyDocument = async (req, res) => {
+  let newlyUploadedSource = null;
+  let saved = false;
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(400).json({ message: "Mã tài liệu không hợp lệ" });
+    }
+
+    const doc = await Document.findById(req.params.id);
+    if (!doc) {
+      return res.status(404).json({ message: "Không tìm thấy tài liệu" });
+    }
+    if (!isDocumentOwner(doc, req.user)) {
+      return res.status(403).json({ message: "Bạn không có quyền chỉnh sửa tài liệu này" });
+    }
+    if (doc.status !== "rejected") {
+      return res.status(409).json({
+        message: "Chỉ có thể chỉnh sửa và gửi duyệt lại tài liệu đang bị từ chối hoặc đã bị gỡ.",
+      });
+    }
+
+    const { title, description, subjectId, subjectName, tags, uploadToken } = req.body || {};
+    const nextTitle = typeof title === "string" ? title.trim() : doc.title;
+    if (!nextTitle || nextTitle.length > 200) {
+      return res.status(400).json({ message: "Tiêu đề phải từ 1 đến 200 ký tự" });
+    }
+    if (description !== undefined && (typeof description !== "string" || description.length > 10000)) {
+      return res.status(400).json({ message: "Mô tả tối đa 10.000 ký tự" });
+    }
+
+    const subject = subjectId || subjectName
+      ? await resolveSubject(subjectId, subjectName)
+      : { subjectId: doc.subjectId, subjectName: doc.subjectName };
+
+    const rawTags = tags !== undefined ? tags : doc.tags;
+    const parsedTags = Array.isArray(rawTags)
+      ? rawTags
+      : typeof rawTags === "string"
+        ? rawTags.split(",")
+        : [];
+    if (parsedTags.length > 20 || parsedTags.some((tag) => typeof tag !== "string" || tag.length > 80)) {
+      return res.status(400).json({ message: "Tối đa 20 từ khóa, mỗi từ khóa tối đa 80 ký tự" });
+    }
+
+    const previousSource = {
+      fileUrl: doc.fileUrl,
+      storageProvider: doc.storageProvider,
+      storageKey: doc.storageKey,
+    };
+    let replacedFile = false;
+
+    if (typeof uploadToken === "string" && uploadToken.trim()) {
+      if (!r2Storage.isConfigured) {
+        return res.status(503).json({ message: "Kho lưu trữ Cloudflare R2 chưa được cấu hình" });
+      }
+      let tokenPayload;
+      try {
+        tokenPayload = jwt.verify(uploadToken, process.env.JWT_SECRET);
+      } catch {
+        return res.status(400).json({ message: "Phiên tải lên đã hết hạn hoặc không hợp lệ. Vui lòng thử lại." });
+      }
+      if (
+        tokenPayload?.purpose !== "r2-upload" ||
+        String(tokenPayload.uploaderId) !== String(req.user?._id) ||
+        !tokenPayload.storageKey
+      ) {
+        return res.status(403).json({ message: "Phiên tải lên không thuộc tài khoản hiện tại" });
+      }
+
+      const storageProvider = r2Storage.getStorageProviderName();
+      newlyUploadedSource = { storageProvider, storageKey: tokenPayload.storageKey };
+
+      const head = await r2Storage.headR2Object(tokenPayload.storageKey);
+      if (!head.contentLength || head.contentLength <= 0) {
+        return res.status(400).json({ message: "Tệp rỗng hoặc chưa tải lên hoàn tất" });
+      }
+      if (head.contentLength > r2Storage.MAX_DIRECT_UPLOAD_SIZE) {
+        return res.status(413).json({ message: "Dung lượng tệp vượt quá giới hạn 100MB" });
+      }
+
+      const headerSample = await r2Storage.readR2ByteRange(
+        tokenPayload.storageKey,
+        0,
+        Math.min(8191, head.contentLength - 1)
+      );
+      const signatureCheck = validateDocumentHeaderSample(
+        tokenPayload.fileName,
+        tokenPayload.contentType,
+        headerSample
+      );
+      if (!signatureCheck.valid) {
+        return res.status(400).json({ message: signatureCheck.message });
+      }
+
+      const nextHash = normalizeSha256(tokenPayload.fileHash);
+      const nextEtag = normalizeEtag(head.etag);
+      const duplicateCheck = await findDuplicateSignals({
+        fileHash: nextHash,
+        fileEtag: nextEtag,
+        uploaderId: req.user._id,
+        excludeDocId: doc._id,
+        skipTitleCheck: true,
+      });
+      if (duplicateCheck.blocked) {
+        await deleteDocumentPhysicalFile(newlyUploadedSource);
+        newlyUploadedSource = null;
+        return res.status(409).json({
+          message: duplicateCheck.message,
+          code: duplicateCheck.code,
+          existingDocument: duplicateCheck.existingDocument,
+        });
+      }
+
+      doc.fileUrl = buildR2DocumentFileUrl(req, doc._id);
+      doc.fileName = tokenPayload.fileName;
+      doc.fileType = signatureCheck.fileType;
+      doc.fileSize = head.contentLength;
+      doc.storageProvider = storageProvider;
+      doc.storageKey = tokenPayload.storageKey;
+      doc.fileHash = nextHash || undefined;
+      doc.fileEtag = nextEtag || undefined;
+      replacedFile = true;
+    } else if (req.file) {
+      const fileValidation = validateDocumentFile(req.file);
+      if (!fileValidation.valid) {
+        return res.status(400).json({ message: fileValidation.message });
+      }
+
+      const { fileHash: nextHash, fileEtag: nextEtag } = computeBufferHashes(req.file.buffer);
+      const duplicateCheck = await findDuplicateSignals({
+        fileHash: nextHash,
+        fileEtag: nextEtag,
+        uploaderId: req.user._id,
+        excludeDocId: doc._id,
+        skipTitleCheck: true,
+      });
+      if (duplicateCheck.blocked) {
+        return res.status(409).json({
+          message: duplicateCheck.message,
+          code: duplicateCheck.code,
+          existingDocument: duplicateCheck.existingDocument,
+        });
+      }
+
+      if (r2Storage.isConfigured) {
+        const storageKey = buildR2StorageKey(req.file.originalname);
+        await r2Storage.uploadBufferToR2({
+          storageKey,
+          buffer: req.file.buffer,
+          contentType: req.file.mimetype || "application/octet-stream",
+          originalName: req.file.originalname,
+        });
+        newlyUploadedSource = {
+          fileUrl: buildR2DocumentFileUrl(req, doc._id),
+          storageProvider: r2Storage.getStorageProviderName(),
+          storageKey,
+        };
+      } else {
+        newlyUploadedSource = await saveToGridFs(req.file, req);
+      }
+
+      doc.fileUrl = newlyUploadedSource.fileUrl;
+      doc.fileName = req.file.originalname;
+      doc.fileType = fileValidation.fileType;
+      doc.fileSize = req.file.size || req.file.buffer.length;
+      doc.storageProvider = newlyUploadedSource.storageProvider;
+      doc.storageKey = newlyUploadedSource.storageKey;
+      doc.fileHash = nextHash || undefined;
+      doc.fileEtag = nextEtag || undefined;
+      replacedFile = true;
+    } else {
+      const sourceStatus = await checkDocumentSource(doc, { verifyRemote: true });
+      if (sourceStatus.available === false) {
+        return res.status(409).json({
+          message: "Tệp cũ không còn trên hệ thống. Vui lòng chọn tệp mới để gửi duyệt lại.",
+          code: "DOCUMENT_FILE_MISSING",
+        });
+      }
+      const duplicateCheck = await findDuplicateSignals({
+        fileHash: doc.fileHash,
+        fileEtag: doc.fileEtag,
+        uploaderId: req.user._id,
+        excludeDocId: doc._id,
+        skipTitleCheck: true,
+      });
+      if (duplicateCheck.blocked) {
+        return res.status(409).json({
+          message: duplicateCheck.message,
+          code: duplicateCheck.code,
+          existingDocument: duplicateCheck.existingDocument,
+        });
+      }
+    }
+
+    if (doc.variantGroupId) {
+      const duplicateFormat = await Document.exists({
+        _id: { $ne: doc._id },
+        $and: [
+          { $or: [{ _id: doc.variantGroupId }, { variantGroupId: doc.variantGroupId }] },
+          { fileType: doc.fileType },
+          { status: { $ne: "rejected" } },
+        ],
+      });
+      if (duplicateFormat) {
+        if (newlyUploadedSource) {
+          await deleteDocumentPhysicalFile(newlyUploadedSource);
+          newlyUploadedSource = null;
+        }
+        return res.status(409).json({
+          message: `Tài liệu gốc đã có bản ${doc.fileType} đang hoạt động.`,
+          code: "DOCUMENT_FORMAT_EXISTS",
+        });
+      }
+      doc.variantFormatKey = doc.fileType;
+    }
+
+    doc.title = nextTitle;
+    if (description !== undefined) doc.description = description.trim();
+    doc.subjectId = subject.subjectId;
+    doc.subjectName = subject.subjectName;
+    doc.tags = [...new Set(parsedTags.map((tag) => tag.trim()).filter(Boolean))];
+    doc.status = "pending";
+    doc.moderationNote = "";
+    doc.moderationSource = "review";
+
+    await doc.save();
+    saved = true;
+
+    if (replacedFile && previousSource.storageKey !== doc.storageKey) {
+      await deleteDocumentPhysicalFile(previousSource);
+    }
+
+    await notifyDocumentSubmitted(doc).catch((notificationError) => {
+      console.error("Không thể tạo thông báo gửi duyệt lại tài liệu:", notificationError.message);
+    });
+
+    return res.json({
+      message: "Đã cập nhật và gửi duyệt lại tài liệu thành công",
+      document: doc,
+    });
+  } catch (error) {
+    if (newlyUploadedSource && !saved) await deleteDocumentPhysicalFile(newlyUploadedSource);
+    if (error.code === 11000) {
+      return res.status(409).json({ message: "Định dạng này vừa được người khác thêm vào tài liệu." });
+    }
+    console.error(error);
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : "Lỗi cập nhật và gửi duyệt lại tài liệu",
+      ...(error.code ? { code: error.code } : {}),
+    });
   }
 };
 

@@ -2,7 +2,9 @@ import "../workspace.css";
 import { API_URL } from "@/lib/api";
 import { clearAccountSession } from "@/lib/session";
 import Pagination from "@/components/Pagination";
+import ResubmitDocumentModal from "@/components/ResubmitDocumentModal";
 import MyReports from "@/pages/MyReports";
+import { normalizeFileUrl } from "@/lib/file-url";
 import { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
@@ -58,6 +60,7 @@ export default function Profile() {
   const [statusFilter, setStatusFilter] = useState("all"); // "all" | "approved" | "pending" | "rejected"
   const [deletingId, setDeletingId] = useState(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [resubmitTarget, setResubmitTarget] = useState(null);
 
   // Edit Name & Avatar States
   const [isEditingName, setIsEditingName] = useState(false);
@@ -437,7 +440,7 @@ export default function Profile() {
         <aside className="profile-sidebar paper-panel" aria-label="Quản lý tài khoản">
           <div className="profile-sidebar-identity">
             <div className="profile-sidebar-avatar-wrap">
-              <div className="profile-sidebar-avatar">{avatarUploading ? <Loader2 className="h-6 w-6 animate-spin" /> : user?.avatarUrl ? <img src={user.avatarUrl} alt={user.name || "Ảnh đại diện"} referrerPolicy="no-referrer" /> : user?.name?.charAt(0) || "U"}</div>
+              <div className="profile-sidebar-avatar">{avatarUploading ? <Loader2 className="h-6 w-6 animate-spin" /> : user?.avatarUrl ? <img src={normalizeFileUrl(user.avatarUrl)} alt={user.name || "Ảnh đại diện"} referrerPolicy="no-referrer" /> : user?.name?.charAt(0) || "U"}</div>
               <button type="button" className="profile-avatar-edit" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading} aria-label="Đổi ảnh đại diện"><Camera size={15} /></button>
               <input type="file" ref={avatarInputRef} onChange={handleAvatarChange} accept="image/*" className="hidden" />
             </div>
@@ -644,17 +647,30 @@ export default function Profile() {
                             </Button>
                           </Link>
                         ) : (
-                          <Link to={`/documents/${doc._id}/preview`}>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="profile-doc-action profile-doc-action-view"
-                              title="Mở bản riêng của tài liệu chưa công khai"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              Xem bản riêng
-                            </Button>
-                          </Link>
+                          <>
+                            <Link to={`/documents/${doc._id}/preview`}>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="profile-doc-action profile-doc-action-view"
+                                title="Mở bản riêng của tài liệu chưa công khai"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                Xem bản riêng
+                              </Button>
+                            </Link>
+                            {doc.status === "rejected" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => setResubmitTarget(doc)}
+                                className="profile-doc-action"
+                              >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                                Sửa &amp; Gửi lại
+                              </Button>
+                            )}
+                          </>
                         )}
 
                         {/* Delete confirmation flow */}
@@ -828,7 +844,7 @@ export default function Profile() {
             <section className="profile-account-overview paper-panel" aria-label="Hồ sơ cá nhân">
               <div className="profile-account-avatar-wrap">
                 <div className="profile-account-avatar">
-                  {avatarUploading ? <Loader2 className="animate-spin" /> : user?.avatarUrl ? <img src={user.avatarUrl} alt={user?.name || "Ảnh đại diện"} referrerPolicy="no-referrer" /> : user?.name?.charAt(0) || "U"}
+                  {avatarUploading ? <Loader2 className="animate-spin" /> : user?.avatarUrl ? <img src={normalizeFileUrl(user.avatarUrl)} alt={user?.name || "Ảnh đại diện"} referrerPolicy="no-referrer" /> : user?.name?.charAt(0) || "U"}
                 </div>
                 <button type="button" className="profile-avatar-edit" onClick={() => avatarInputRef.current?.click()} disabled={avatarUploading} aria-label="Đổi ảnh đại diện"><Camera size={15} /></button>
               </div>
@@ -920,6 +936,18 @@ export default function Profile() {
         </div>
       </section>
       </div>
+      <ResubmitDocumentModal
+        document={resubmitTarget}
+        isOpen={Boolean(resubmitTarget)}
+        onClose={() => setResubmitTarget(null)}
+        onResubmitted={() => {
+          setDocumentsReloadKey((key) => key + 1);
+          toast({
+            title: "Đã gửi duyệt lại thành công",
+            description: "Tài liệu đã được đưa lại vào hàng đợi kiểm duyệt của ban quản trị.",
+          });
+        }}
+      />
     </div>
   );
 }

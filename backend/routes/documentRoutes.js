@@ -12,6 +12,7 @@ const {
   getDocumentVariants,
   getDocumentStats,
   getMyDocuments,
+  resubmitMyDocument,
   deleteMyDocument,
   updateDocumentStatus,
   incrementView,
@@ -72,6 +73,25 @@ router.get("/:id", optionalAuthenticateToken, getDocumentById);
 // public endpoints to increment counters
 router.post("/:id/view", optionalAuthenticateToken, incrementView);
 router.post("/:id/download", optionalAuthenticateToken, incrementDownload);
+
+router.put(
+  "/:id/resubmit",
+  authenticateToken,
+  uploadsAvailability,
+  (req, res, next) => {
+    const contentType = String(req.headers["content-type"] || "").toLowerCase();
+    if (!contentType.includes("multipart/form-data")) return next();
+    upload.single("file")(req, res, (error) => {
+      if (!error) return next();
+      const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+      const message = error.code === "LIMIT_FILE_SIZE"
+        ? "Dung lượng tệp tối đa là 25MB"
+        : error.message || "Không thể đọc tệp tải lên";
+      return res.status(status).json({ message });
+    });
+  },
+  resubmitMyDocument
+);
 
 router.delete("/:id", authenticateToken, deleteMyDocument);
 

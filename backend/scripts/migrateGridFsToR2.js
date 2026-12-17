@@ -111,7 +111,12 @@ const run = async () => {
 
       const oldUrl = String(doc.fileUrl || "");
       const originMatch = oldUrl.match(/^(https?:\/\/[^/]+)/i);
-      const baseOrigin = String(process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || (originMatch ? originMatch[1] : "")).replace(/\/$/, "");
+      const isLocalOrigin = originMatch && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(originMatch[1]);
+      const baseOrigin = String(
+        process.env.BASE_URL ||
+          process.env.RENDER_EXTERNAL_URL ||
+          (originMatch && !isLocalOrigin ? originMatch[1] : "")
+      ).replace(/\/$/, "");
       const nextFileUrl = baseOrigin ? `${baseOrigin}/api/files/doc/${doc._id}` : `/api/files/doc/${doc._id}`;
 
       const { fileHash, fileEtag } = computeBufferHashes(buffer);

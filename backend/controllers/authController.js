@@ -1,16 +1,55 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user");
 const cloudinary = require("../config/cloudinary");
+const r2Storage = require("../config/r2Storage");
 
 const avatarDir = path.join(__dirname, "..", "uploads", "avatars");
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_PASSWORD_LENGTH = 6;
+const MAX_PASSWORD_LENGTH = 128;
+
+const escapeRegex = (value = "") => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const normalizeEmail = (value = "") => String(value || "").trim().toLowerCase();
+
+const findUserByEmailInsensitive = async (normalizedEmail) => {
+  const exact = await User.findOne({ email: normalizedEmail });
+  if (exact) return exact;
+  return User.findOne({ email: { $regex: new RegExp(`^${escapeRegex(normalizedEmail)}$`, "i") } });
+};
+
+const getSafeAvatarExtension = (file) => {
+  const mimeMap = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+  };
+  if (mimeMap[file?.mimetype]) return mimeMap[file.mimetype];
+  const ext = path.extname(file?.originalname || "").toLowerCase();
+  return [".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(ext) ? ext : ".png";
+};
+
+const extractR2AvatarKeyFromUrl = (avatarUrl = "") => {
+  if (typeof avatarUrl !== "string" || !avatarUrl) return "";
+  try {
+    const parsed = new URL(avatarUrl, "http://studyhub.local");
+    const match = parsed.pathname.match(/^\/api\/files\/avatar\/([a-zA-Z0-9._-]+)$/);
+    return match ? `avatars/${match[1]}` : "";
+  } catch {
+    return "";
+  }
+};
 
 const saveLocalAvatar = async (file, req) => {
-  fs.mkdirSync(avatarDir, { recursive: true });
-  const ext = path.extname(file.originalname || "") || ".png";
-  const safeName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
+  await fs.promises.mkdir(avatarDir, { recursive: true });
+  const ext = getSafeAvatarExtension(file);
+  const safeName = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
   const filePath = path.join(avatarDir, safeName);
   await fs.promises.writeFile(filePath, file.buffer);
   const baseUrl = process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || (req ? `${req.protocol}://${req.get("host")}` : `http://localhost:${process.env.PORT || 5000}`);
@@ -19,23 +58,37 @@ const saveLocalAvatar = async (file, req) => {
 
 exports.register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body || {};
+    const trimmedName = typeof name === "string" ? name.trim() : "";
+    const normalizedEmail = normalizeEmail(email);
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "Name, email and password are required" });
+    if (!trimmedName || !normalizedEmail || typeof password !== "string" || !password) {
+      return res.status(400).json({ message: "Vui lòng nhập đầy đủ họ tên, email và mật khẩu" });
+    }
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      return res.status(400).json({ message: "Họ và tên phải từ 2 đến 80 ký tự" });
+    }
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({ message: "Địa chỉ email không hợp lệ" });
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ message: `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự` });
+    }
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      return res.status(400).json({ message: `Mật khẩu tối đa ${MAX_PASSWORD_LENGTH} ký tự` });
     }
 
-    const existingUser = await User.findOne({ email });
+    const existingUser = await findUserByEmailInsensitive(normalizedEmail);
     if (existingUser) {
-      return res.status(400).json({ message: "Email is already registered" });
+      return res.status(400).json({ message: "Email này đã được đăng ký tài khoản" });
     }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
     const newUser = new User({
-      name,
-      email,
+      name: trimmedName,
+      email: normalizedEmail,
       passwordHash,
       role: "student",
       status: "active",
@@ -52,7 +105,7 @@ exports.register = async (req, res) => {
     );
 
     res.status(201).json({
-      message: "User registered successfully",
+      message: "Đăng ký tài khoản thành công",
       token,
       user: {
         id: newUser._id,
@@ -64,30 +117,31 @@ exports.register = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ message: "Server error during registration", error: error.message });
+    res.status(500).json({ message: "Lỗi máy chủ khi đăng ký tài khoản", error: error.message });
   }
 };
 
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
+    const normalizedEmail = normalizeEmail(email);
 
-    if (!email || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
+    if (!normalizedEmail || typeof password !== "string" || !password) {
+      return res.status(400).json({ message: "Vui lòng nhập đầy đủ email và mật khẩu" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await findUserByEmailInsensitive(normalizedEmail);
     if (!user) {
-      return res.status(400).json({ message: "Invalid email or password" });
+      return res.status(400).json({ message: "Email hoặc mật khẩu không chính xác" });
     }
 
     if (user.status === "blocked") {
-      return res.status(403).json({ message: "Your account has been locked" });
+      return res.status(403).json({ message: "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên." });
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
-      return res.status(400).json({ message: "Invalid email or password" });
+      return res.status(400).json({ message: "Email hoặc mật khẩu không chính xác" });
     }
 
     const token = jwt.sign(
@@ -97,7 +151,7 @@ exports.login = async (req, res) => {
     );
 
     res.json({
-      message: "Login successful",
+      message: "Đăng nhập thành công",
       token,
       user: {
         id: user._id,
@@ -109,7 +163,7 @@ exports.login = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ message: "Server error during login", error: error.message });
+    res.status(500).json({ message: "Lỗi máy chủ khi đăng nhập", error: error.message });
   }
 };
 
@@ -143,9 +197,27 @@ exports.updateProfile = async (req, res) => {
       user.name = name.trim();
     }
 
+    const previousAvatarKey = extractR2AvatarKeyFromUrl(user.avatarUrl);
+
     if (req.file) {
       let avatarUrl = "";
-      if (cloudinary.isConfigured) {
+      if (r2Storage.isConfigured) {
+        const ext = getSafeAvatarExtension(req.file);
+        const fileName = `${user._id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
+        const storageKey = `avatars/${fileName}`;
+        await r2Storage.uploadBufferToR2({
+          storageKey,
+          buffer: req.file.buffer,
+          contentType: req.file.mimetype || "image/png",
+          originalName: req.file.originalname || fileName,
+        });
+        const baseUrl = String(
+          process.env.BASE_URL ||
+            process.env.RENDER_EXTERNAL_URL ||
+            (req ? `${req.protocol}://${req.get("host")}` : `http://localhost:${process.env.PORT || 5000}`)
+        ).replace(/\/$/, "");
+        avatarUrl = `${baseUrl}/api/files/avatar/${encodeURIComponent(fileName)}`;
+      } else if (cloudinary.isConfigured) {
         try {
           const result = await new Promise((resolve, reject) => {
             const stream = cloudinary.uploader.upload_stream(
@@ -161,7 +233,7 @@ exports.updateProfile = async (req, res) => {
             stream.end(req.file.buffer);
           });
           avatarUrl = result.secure_url;
-        } catch (cloudErr) {
+        } catch {
           avatarUrl = await saveLocalAvatar(req.file, req);
         }
       } else {
@@ -173,6 +245,12 @@ exports.updateProfile = async (req, res) => {
     }
 
     await user.save();
+
+    if (req.file && previousAvatarKey && previousAvatarKey !== extractR2AvatarKeyFromUrl(user.avatarUrl)) {
+      void r2Storage.deleteR2Object(previousAvatarKey).catch((cleanupError) => {
+        console.warn("Không thể xóa ảnh đại diện cũ trên R2:", cleanupError.message);
+      });
+    }
 
     return res.json({
       message: "Cập nhật hồ sơ thành công",

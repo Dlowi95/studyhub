@@ -9,6 +9,34 @@ const {
 const safeDownloadName = (value = "document") =>
   String(value).replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
 
+const AVATAR_FILENAME_REGEX = /^[a-zA-Z0-9._-]+$/;
+
+exports.serveAvatar = async (req, res) => {
+  try {
+    const fileName = String(req.params.fileName || "");
+    if (!AVATAR_FILENAME_REGEX.test(fileName)) {
+      return res.status(400).json({ message: "Tên ảnh đại diện không hợp lệ" });
+    }
+    if (!r2Storage.isConfigured) {
+      return res.status(404).json({ message: "Không tìm thấy ảnh đại diện" });
+    }
+
+    const storageKey = `avatars/${fileName}`;
+    await r2Storage.headR2Object(storageKey);
+    const signedUrl = await r2Storage.createPresignedGetUrl({
+      storageKey,
+      fileName,
+      disposition: "inline",
+      expiresIn: 3600,
+    });
+    res.setHeader("Cache-Control", "public, max-age=1800");
+    return res.redirect(302, signedUrl);
+  } catch (error) {
+    const status = Number(error?.status) === 410 ? 404 : Number(error?.status) || 500;
+    return res.status(status).json({ message: "Không tìm thấy ảnh đại diện" });
+  }
+};
+
 exports.downloadDocumentById = async (req, res) => {
   try {
     const docId = String(req.params.id || "");

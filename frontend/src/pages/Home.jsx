@@ -107,6 +107,14 @@ export default function Home({ onOpenAuth, user, uploadsEnabled = true }) {
   }, [fetchApprovedDocuments, reloadKey]);
 
   useEffect(() => {
+    const handleServerReady = () => {
+      setReloadKey((value) => value + 1);
+    };
+    window.addEventListener("studyhubServerReady", handleServerReady);
+    return () => window.removeEventListener("studyhubServerReady", handleServerReady);
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     const fetchOverview = async () => {
       try {

@@ -10,6 +10,7 @@ import { BookOpen, Clock3, RefreshCw, Wrench } from "lucide-react";
 import { ThemeProvider } from "./context/ThemeContext";
 import SiteHeader from "./components/SiteHeader";
 import SiteFooter from "./components/SiteFooter";
+import ServerWakeupBanner from "./components/ServerWakeupBanner";
 import "./App.css";
 
 // Route-based code splitting for maximum performance and faster initial load
@@ -126,7 +127,12 @@ function MainLayout() {
     };
     void refreshSystemStatus();
     const timer = window.setInterval(refreshSystemStatus, 15000);
-    return () => { active = false; window.clearInterval(timer); };
+    window.addEventListener("studyhubServerReady", refreshSystemStatus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("studyhubServerReady", refreshSystemStatus);
+    };
   }, []);
 
   const fetchNotifications = useCallback(async (authToken) => {
@@ -340,6 +346,7 @@ function MainLayout() {
       <a href="#main-content" className="skip-link">Bỏ qua menu, đến nội dung</a>
       <SiteHeader user={user} token={token} onOpenAuth={openAuth} onUpload={handleUploadClick} onLogout={handleLogout} uploadsEnabled={uploadsEnabled}
         notifications={notifications} unreadCount={unreadCount} onFetchNotifications={() => fetchNotifications(token)} onReadAll={handleMarkAllAsRead} onNotificationClick={handleNotificationClick} />
+      <ServerWakeupBanner />
       {!uploadsEnabled && <div role="status" className="mx-auto mt-3 w-[min(94%,1200px)] rounded-xl border border-warning/25 bg-warning/10 px-4 py-3 text-xs font-medium leading-relaxed text-warning">{systemStatus?.uploadsMessage || "Đang tạm ngưng nhận tài liệu mới. Bạn vẫn có thể xem và tải tài liệu hiện có."}</div>}
       <main id="main-content" className="site-content" tabIndex={-1}>
         <Suspense fallback={<PageLoadingFallback />}>
