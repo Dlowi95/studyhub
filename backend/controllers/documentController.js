@@ -51,7 +51,7 @@ const sanitizeFileName = (name = "") => {
 };
 
 const getRequestBaseUrl = (req) =>
-  String(process.env.BASE_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
+  String(process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
 
 const saveToGridFs = async (file, req) => {
   const storedFile = await saveBufferToGridFs(file);

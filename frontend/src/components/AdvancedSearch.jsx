@@ -10,16 +10,15 @@ export default function AdvancedSearch({ filters, subjects, onApply }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => Object.fromEntries(ADVANCED_KEYS.map(key => [key, filters[key]])));
   const [error, setError] = useState('');
-  const count = ADVANCED_KEYS.filter(key => key !== 'match' && filters[key] !== SEARCH_DEFAULTS[key]).length;
   const change = (key, value) => { setDraft(prev => ({ ...prev, [key]: value })); setError(''); };
   const chips = [
-    filters.subject && { label: filters.subject, keys: ['subject'] },
     filters.fileType && { label: filters.fileType, keys: ['fileType'] },
     filters.minRating && { label: `Từ ${filters.minRating} sao`, keys: ['minRating'] },
     filters.minDownloads && { label: `Từ ${filters.minDownloads} lượt tải`, keys: ['minDownloads'] },
     (filters.from || filters.to) && { label: `${filters.from ? new Date(`${filters.from}T00:00:00`).toLocaleDateString('vi-VN') : 'Bất kỳ ngày nào'} → ${filters.to ? new Date(`${filters.to}T00:00:00`).toLocaleDateString('vi-VN') : 'Không giới hạn'}`, keys: ['from', 'to'] },
     filters.searchIn !== 'all' && { label: filters.searchIn === 'title' ? 'Trong tiêu đề' : 'Trong từ khóa', keys: ['searchIn'] },
   ].filter(Boolean);
+  const count = chips.length;
   const field = (key, name, content) => <label className="advanced-field" htmlFor={`${id}-${key}`}><span>{name}</span>{content}</label>;
 
   const apply = event => {
@@ -30,7 +29,7 @@ export default function AdvancedSearch({ filters, subjects, onApply }) {
 
   return (
     <div className="advanced-search">
-      <div className="advanced-search-bar"><button type="button" className={`advanced-toggle ${open ? 'is-open' : ''}`} aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => setOpen(!open)}><SlidersHorizontal size={16} />Tìm kiếm nâng cao{count > 0 && <span>{count}</span>}<ChevronDown size={15} /></button>{count > 0 && <button type="button" className="advanced-reset" onClick={() => onApply(resetFilters)}><RotateCcw size={13} />Xóa bộ lọc nâng cao</button>}</div>
+      <div className="advanced-search-bar"><button type="button" className={`advanced-toggle ${open ? 'is-open' : ''}`} aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => setOpen(!open)}><SlidersHorizontal size={16} />Tìm kiếm nâng cao{count > 0 && <span>{count}</span>}<ChevronDown size={15} /></button>{count > 0 && <button type="button" className="advanced-reset" onClick={() => onApply({ ...resetFilters, subject: filters.subject })}><RotateCcw size={13} />Xóa bộ lọc nâng cao</button>}</div>
       {open && <form id={`${id}-panel`} className="advanced-panel" onSubmit={apply}>
         <div className="advanced-fields">
           {field('subject', 'Học phần', <select id={`${id}-subject`} value={draft.subject} onChange={event => change('subject', event.target.value)}><option value="">Tất cả học phần</option>{subjects.map(name => <option key={name} value={name}>{name}</option>)}</select>)}

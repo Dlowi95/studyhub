@@ -116,12 +116,11 @@ export default function SubjectDetailPage({ user, onOpenAuth }) {
   };
 
   const renderSubjectDirectory = () => (
-    <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-10 md:px-6">
+    <section className="page-shell w-full space-y-6 pb-8">
       <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary"><ArrowLeft size={16} /> Trang chủ</Link>
       <header className="paper-panel space-y-3 p-6 md:p-9">
-        <p className="section-eyebrow">DANH MỤC HỌC PHẦN</p>
-        <h1 className="text-3xl font-extrabold text-foreground md:text-4xl">Bắt đầu từ môn học của bạn</h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Mỗi học phần tập hợp các bài giảng, đề cương và tài liệu ôn tập đã được cộng đồng chia sẻ.</p>
+        <h1 className="text-3xl font-extrabold text-foreground md:text-4xl">Danh mục học phần</h1>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Chọn học phần để xem bài giảng, đề cương và tài liệu ôn tập đã duyệt.</p>
       </header>
       <label className="relative block w-full sm:max-w-md"><Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm học phần..." aria-label="Tìm học phần" className="h-11 w-full rounded-xl border border-border bg-card pl-10 pr-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" /></label>
       {subjects.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -136,7 +135,7 @@ export default function SubjectDetailPage({ user, onOpenAuth }) {
   if (!decodedSubjectName) return renderSubjectDirectory();
 
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 md:px-6">
+    <section className="page-shell w-full space-y-6 pb-8">
       <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Link to="/" className="hover:text-primary">Trang chủ</Link><span aria-hidden="true">/</span><Link to="/subjects" className="hover:text-primary">Học phần</Link><span aria-hidden="true">/</span><span className="font-semibold text-foreground">{decodedSubjectName}</span>
       </nav>

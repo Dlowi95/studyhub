@@ -77,7 +77,9 @@ export default function MyReports({ embedded = false }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Không tải được danh sách báo cáo");
-      setReports(Array.isArray(data.reports) ? data.reports : []);
+      const items = Array.isArray(data.reports) ? data.reports : [];
+      setReports(items);
+      if (!items.length) setFilterStatus("all");
     } catch (err) {
       setError(err.message || "Không tải được danh sách báo cáo");
     } finally {
@@ -119,24 +121,23 @@ export default function MyReports({ embedded = false }) {
       {embedded ? (
         <div className="profile-content-toolbar">
           <div>
-            <p className="profile-content-kicker">PHẢN HỒI CỦA BẠN</p>
-            <h2>Báo cáo của tôi</h2>
-            <p>Theo dõi tiến độ xử lý và phản hồi từ ban quản trị cho những tài liệu bạn đã báo cáo.</p>
+            <h1>Báo cáo của tôi</h1>
+            <p>Theo dõi kết quả xử lý tài liệu bạn đã báo cáo.</p>
           </div>
           <div className="profile-toolbar-actions">
             <Button variant="outline" size="sm" onClick={fetchReports} disabled={loading} className="rounded-xl gap-2"><RefreshCw size={15} className={loading ? "animate-spin" : ""} />Làm mới</Button>
           </div>
         </div>
       ) : (
-        <PageHeading eyebrow="PHẢN HỒI CỦA BẠN" title="Báo cáo của tôi." description="Theo dõi tiến độ xử lý và phản hồi từ ban quản trị cho những tài liệu bạn đã báo cáo.">
+        <PageHeading eyebrow="PHẢN HỒI CỦA BẠN" title="Báo cáo của tôi." description="Theo dõi kết quả xử lý tài liệu bạn đã báo cáo.">
           <Button variant="outline" size="sm" onClick={fetchReports} disabled={loading} className="rounded-full gap-2"><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
         </PageHeading>
       )}
 
-      {/* Stat Cards Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4">
+      {reports.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4">
         <button
           type="button"
+          aria-pressed={filterStatus === "all"}
           onClick={() => setFilterStatus("all")}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             filterStatus === "all"
@@ -154,6 +155,7 @@ export default function MyReports({ embedded = false }) {
 
         <button
           type="button"
+          aria-pressed={filterStatus === "pending"}
           onClick={() => setFilterStatus("pending")}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             filterStatus === "pending"
@@ -172,6 +174,7 @@ export default function MyReports({ embedded = false }) {
 
         <button
           type="button"
+          aria-pressed={filterStatus === "resolved"}
           onClick={() => setFilterStatus("resolved")}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             filterStatus === "resolved"
@@ -190,6 +193,7 @@ export default function MyReports({ embedded = false }) {
 
         <button
           type="button"
+          aria-pressed={filterStatus === "dismissed"}
           onClick={() => setFilterStatus("dismissed")}
           className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
             filterStatus === "dismissed"
@@ -205,7 +209,7 @@ export default function MyReports({ embedded = false }) {
             {counts.dismissed}
           </div>
         </button>
-      </div>
+      </div>}
 
       {/* Main Reports List */}
       <div className="rounded-3xl border border-border/80 bg-card p-6 md:p-8 shadow-xs space-y-4">
@@ -224,25 +228,27 @@ export default function MyReports({ embedded = false }) {
         )}
 
         {!loading && !error && filteredReports.length === 0 && (
-          <div className="py-14 text-center space-y-3">
+          <div className="py-8 text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center mx-auto">
               <ShieldAlert className="w-7 h-7" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-foreground ">
                 {filterStatus === "all"
-                  ? "Bạn chưa gửi báo cáo vi phạm nào"
+                  ? "Bạn chưa gửi báo cáo nào"
                   : `Không có báo cáo nào ở trạng thái này`}
               </h3>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                Khi bạn phát hiện tài liệu có nội dung sai lệch, vi phạm bản quyền hoặc spam, hãy dùng tính năng "Báo cáo vi phạm" trên trang tài liệu.
+                {filterStatus === "all"
+                  ? 'Nếu thấy nội dung sai hoặc có dấu hiệu vi phạm, bạn có thể chọn “Báo cáo” trên trang tài liệu.'
+                  : "Chọn trạng thái khác để xem các báo cáo còn lại."}
               </p>
             </div>
-            <Link to="/" className="inline-block pt-2">
-              <Button size="sm" className="rounded-xl text-xs font-semibold">
-                Khám phá tài liệu
-              </Button>
-            </Link>
+            {filterStatus === "all" ? (
+              <Button asChild className="rounded-xl"><Link to="/">Khám phá tài liệu</Link></Button>
+            ) : (
+              <Button variant="outline" onClick={() => setFilterStatus("all")}>Xem tất cả báo cáo</Button>
+            )}
           </div>
         )}
 

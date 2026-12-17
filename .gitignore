@@ -18,6 +18,7 @@ dist/
 frontend/dist/
 
 # Uploaded Files
+/hoc-phan/
 backend/uploads/
 uploads/
 

@@ -1,11 +1,13 @@
-const dns = require("dns");
-dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
-
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const path = require("path");
 require("dotenv").config();
+
+// Use the hosting provider's DNS for Atlas SRV lookups in production.
+if (process.env.NODE_ENV !== "production") {
+  require("dns").setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
+}
 
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
@@ -39,10 +41,12 @@ app.use(cors({
   }),
 }));
 app.use(express.json());
+// On Render, documents use GridFS or Cloudinary. Keep legacy files local.
+const uploadPath = process.env.NODE_ENV === "production" ? "/uploads/avatars" : "/uploads";
 app.use(
-  "/uploads",
+  uploadPath,
   maintenanceMode,
-  express.static(path.join(__dirname, "uploads"), {
+  express.static(path.join(__dirname, uploadPath), {
     setHeaders: (res) => {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");

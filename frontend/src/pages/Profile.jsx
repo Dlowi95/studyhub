@@ -1,6 +1,6 @@
+import "../workspace.css";
 import { API_URL } from "@/lib/api";
 import { clearAccountSession } from "@/lib/session";
-import PageHeading from "@/components/PageHeading";
 import Pagination from "@/components/Pagination";
 import MyReports from "@/pages/MyReports";
 import { useEffect, useState, useRef } from "react";
@@ -433,7 +433,6 @@ export default function Profile() {
 
   return (
     <div className="profile-page page-shell space-y-7 text-left pb-10">
-      <PageHeading eyebrow="GÓC HỌC TẬP CÁ NHÂN" title="Không gian của bạn." description="Quản lý tài liệu đã chia sẻ, theo dõi kiểm duyệt và tìm lại những tài liệu đã lưu." />
       <div className="profile-layout">
         <aside className="profile-sidebar paper-panel" aria-label="Quản lý tài khoản">
           <div className="profile-sidebar-identity">
@@ -456,101 +455,38 @@ export default function Profile() {
             <Link to="/my-reports" className={activeTab === "reports" ? "is-active" : ""} aria-current={activeTab === "reports" ? "page" : undefined}><ShieldAlert size={17} /><span>Báo cáo của tôi</span></Link>
           </nav>
           <div className="profile-sidebar-actions">
-            <Button type="button" onClick={handleOpenUpload} className="w-full justify-center gap-2"><UploadCloud size={16} />Đăng tài liệu mới</Button>
             {(user?.role === "admin" || user?.role === "moderator") && <Link className="profile-admin-link" to="/admin"><Shield size={16} />{user?.role === "admin" ? "Trang quản trị" : "Trang kiểm duyệt"}</Link>}
             <button type="button" className="profile-logout-link" onClick={handleLogout}><LogOut size={16} />Đăng xuất</button>
           </div>
         </aside>
-        <main className="profile-content">
+        <section className="profile-content">
         {activeTab !== "reports" && <div className="profile-content-toolbar">
-          <div><p className="profile-content-kicker">KHÔNG GIAN CÁ NHÂN</p><h2>{activeTab === "uploads" ? "Tài liệu của tôi" : activeTab === "saved" ? "Tài liệu đã lưu" : activeTab === "downloads" ? "Lịch sử tải xuống" : "Chi tiết tài khoản"}</h2><p>Quản lý hoạt động học tập của bạn trên StudyHub.</p></div>
-          <div className="profile-toolbar-actions"><Button variant="outline" size="sm" onClick={() => { setDocumentsReloadKey((key) => key + 1); fetchProfile(); }} disabled={docsLoading} className="rounded-xl border-border gap-2"><RefreshCw size={15} className={docsLoading ? "animate-spin" : ""} />Làm mới</Button><Button size="sm" onClick={handleOpenUpload} className="rounded-xl gap-2"><UploadCloud size={15} />Đăng tài liệu</Button></div>
+          <h1>{activeTab === "uploads" ? "Tài liệu của tôi" : activeTab === "saved" ? "Tài liệu đã lưu" : activeTab === "downloads" ? "Lịch sử tải xuống" : "Chi tiết tài khoản"}</h1>
+          <div className="profile-toolbar-actions"><Button variant="outline" size="sm" onClick={() => { setDocumentsReloadKey((key) => key + 1); fetchProfile(); }} disabled={docsLoading} className="rounded-xl border-border gap-2"><RefreshCw size={15} className={docsLoading ? "animate-spin" : ""} />Làm mới</Button>{activeTab === "uploads" && stats.total > 0 && <Button size="sm" onClick={handleOpenUpload} className="rounded-xl gap-2"><UploadCloud size={15} />Đăng tài liệu</Button>}</div>
         </div>}
-      {/* Upload metrics belong to the uploads section only. */}
-      {activeTab === "uploads" && <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Stat 1: Total Uploads */}
-        <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs hover:border-border transition-all space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground ">Tài liệu đã đăng</span>
-            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <FileText className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl md:text-3xl font-extrabold text-foreground tracking-tight">
-              {stats.total}
-            </div>
-            <p className="text-[11px] text-muted-foreground ">
-              {stats.approved} được duyệt • {stats.pending} đang chờ
-            </p>
-          </div>
-        </div>
-
-        {/* Stat 2: Approved Documents */}
-        <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs hover:border-primary transition-all space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground ">Đã phê duyệt</span>
-            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl md:text-3xl font-extrabold text-primary tracking-tight">
-              {stats.approved}
-            </div>
-            <p className="text-[11px] text-primary/80 font-medium">
-              Sẵn sàng cho cộng đồng tải
-            </p>
-          </div>
-        </div>
-
-        {/* Stat 3: Total Downloads */}
-        <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs hover:border-primary transition-all space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground ">Lượt tải nhận được</span>
-            <div className="w-8 h-8 rounded-xl bg-accent/10 text-primary flex items-center justify-center">
-              <Download className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl md:text-3xl font-extrabold text-destructive tracking-tight">
-              {stats.totalDownloads}
-            </div>
-            <p className="text-[11px] text-muted-foreground ">
-              {stats.totalViews} lượt xem bài viết
-            </p>
-          </div>
-        </div>
-
-        {/* Stat 4: Moderation Ratio */}
-        <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs hover:border-warning transition-all space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground ">Chờ duyệt / Xử lý</span>
-            <div className="w-8 h-8 rounded-xl bg-warning/10 text-warning flex items-center justify-center">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl md:text-3xl font-extrabold text-warning tracking-tight">
-              {stats.pending}
-            </div>
-            <p className="text-[11px] text-muted-foreground ">
-              {stats.rejected > 0 ? `${stats.rejected} bị từ chối` : "Kiểm duyệt tự động & BQT"}
-            </p>
-          </div>
-        </div>
-      </div>}
+        {activeTab === "uploads" && stats.total > 0 && (
+          <dl className="workspace-summary">
+            {[
+              ["Đã duyệt", stats.approved],
+              ["Chờ duyệt", stats.pending],
+              ["Bị từ chối", stats.rejected],
+              ["Lượt tải", stats.totalDownloads],
+            ].map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+        )}
 
         <div className="space-y-5">
         {/* TAB 1: MY UPLOADS (REAL DATA FROM MONGODB) */}
         {activeTab === "uploads" && (
           <div className="space-y-4">
-            {/* Filters Row */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border/80 ">
+            {(stats.total > 0 || searchQuery || statusFilter !== "all") && <div className="profile-filters flex flex-col sm:flex-row items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border/80 ">
               <div className="relative w-full sm:w-80">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
+                  aria-label="Tìm trong tài liệu của tôi"
                   placeholder="Tìm theo tiêu đề, môn học..."
                   value={searchQuery}
                   onChange={(e) => { setSearchQuery(e.target.value); setDocumentsPage(1); }}
@@ -568,6 +504,7 @@ export default function Profile() {
                 ].map((item) => (
                   <button
                     key={item.key}
+                    aria-pressed={statusFilter === item.key}
                     onClick={() => { setStatusFilter(item.key); setDocumentsPage(1); }}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-all ${
                       statusFilter === item.key
@@ -579,17 +516,16 @@ export default function Profile() {
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {/* Documents List */}
             {docsLoading ? (
               <div className="bg-card p-12 rounded-3xl border border-border/80 text-center space-y-3">
                 <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
-                <p className="text-xs text-muted-foreground font-medium">Đang đồng bộ tài liệu từ cơ sở dữ liệu...</p>
+                <p className="text-xs text-muted-foreground font-medium">Đang tải tài liệu…</p>
               </div>
             ) : filteredDocuments.length === 0 ? (
-              /* High-polish Empty State */
-              <div className="bg-card p-12 md:p-16 rounded-3xl border border-dashed border-border text-center space-y-4">
+              <div className="profile-empty bg-card rounded-2xl border border-border text-center space-y-4">
                 <div className="w-16 h-16 rounded-2xl bg-muted border border-border text-muted-foreground flex items-center justify-center mx-auto shadow-inner">
                   <FileText className="w-8 h-8 stroke-1 text-muted-foreground " />
                 </div>
@@ -602,18 +538,14 @@ export default function Profile() {
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {searchQuery || statusFilter !== "all"
                       ? "Hãy thử tìm kiếm với từ khóa khác hoặc bỏ chọn bộ lọc trạng thái."
-                      : "Chia sẻ đề thi, bài giảng hoặc tài liệu ôn tập của bạn để hỗ trợ cộng đồng sinh viên cùng học tốt!"}
+                      : "Chọn học phần và gửi tệp tối đa 25 MB. Bạn có thể theo dõi kết quả duyệt ngay tại đây."}
                   </p>
                 </div>
-                <div className="pt-2">
-                  <Button
-                    onClick={handleOpenUpload}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl text-xs font-semibold px-4 py-2 gap-1.5 shadow-xs active:scale-[0.98]"
-                  >
-                    <UploadCloud className="w-4 h-4" />
-                    Đăng tài liệu ngay
-                  </Button>
-                </div>
+                {searchQuery || statusFilter !== "all" ? (
+                  <Button variant="outline" onClick={() => { setSearchQuery(""); setStatusFilter("all"); setDocumentsPage(1); }}>Xóa bộ lọc</Button>
+                ) : (
+                  <Button onClick={handleOpenUpload} className="gap-2"><UploadCloud size={16} />Đăng tài liệu đầu tiên</Button>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -981,7 +913,7 @@ export default function Profile() {
         )}
         {activeTab === "reports" && <MyReports embedded />}
         </div>
-      </main>
+      </section>
       </div>
     </div>
   );

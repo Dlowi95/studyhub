@@ -1,3 +1,4 @@
+import "../workspace.css";
 import { API_URL } from "@/lib/api";
 import { clearAccountSession } from "@/lib/session";
 import BrandMark from "@/components/BrandMark";
@@ -405,6 +406,7 @@ export default function AdminDashboard() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // User Management filtering state (Yêu cầu 2)
+  const [userQuery, setUserQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState("all"); // "all" | "student" | "moderator" | "admin"
   const [userStatusFilter, setUserStatusFilter] = useState("all"); // "all" | "active" | "blocked"
 
@@ -1160,6 +1162,12 @@ export default function AdminDashboard() {
   ];
 
   // User Role Breakdown
+  const normalizedQuery = userQuery.trim().toLocaleLowerCase("vi-VN");
+  const visibleUsers = users.filter(u =>
+    [u.name, u.email].some(value => (value || "").toLocaleLowerCase("vi-VN").includes(normalizedQuery)) &&
+    (userRoleFilter === "all" || (u.role || "student") === userRoleFilter) &&
+    (userStatusFilter === "all" || (u.status || "active") === userStatusFilter)
+  );
   const studentUsersCount = users.filter((u) => !u.role || u.role === "student").length;
   const moderatorUsersCount = users.filter((u) => u.role === "moderator").length;
   const adminUsersCount = users.filter((u) => u.role === "admin").length;
@@ -1323,7 +1331,7 @@ export default function AdminDashboard() {
 
         {/* Dashboard Main Content */}
         <main className="p-4 sm:p-6 space-y-6 flex-1 text-left">
-          <PageHeading eyebrow={isModerator ? "STUDYHUB / KIỂM DUYỆT" : "STUDYHUB / QUẢN TRỊ"} title={tabTitles[activeTab]} description={isModerator ? "Xử lý tài liệu và báo cáo đang chờ xét duyệt." : "Tài liệu, học phần và phản hồi — mọi việc cần xử lý ở cùng một nơi."} />
+          <PageHeading title={tabTitles[activeTab]} />
           {dataError && (
             <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-warning/25 bg-warning/10 p-4 text-xs text-warning sm:flex-row sm:items-center sm:justify-between">
               <p>{dataError}</p>
@@ -1778,41 +1786,35 @@ export default function AdminDashboard() {
                 </div>
               )}
 
-              {/* User KPI summary chips */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="p-3 rounded-xl bg-card border border-border text-center">
-                  <div className="text-[10px] text-muted-foreground font-bold uppercase">TỔNG THÀNH VIÊN</div>
-                  <div className="text-lg font-extrabold text-foreground mt-0.5">{users.length}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-card border border-border text-center">
-                  <div className="text-[10px] text-primary font-bold uppercase">SINH VIÊN</div>
-                  <div className="text-lg font-extrabold text-primary mt-0.5">{studentUsersCount}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-card border border-border text-center">
-                  <div className="text-[10px] text-primary font-bold uppercase">KIỂM DUYỆT VIÊN</div>
-                  <div className="text-lg font-extrabold text-primary mt-0.5">{moderatorUsersCount}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-card border border-border text-center">
-                  <div className="text-[10px] text-primary font-bold uppercase">QUẢN TRỊ VIÊN</div>
-                  <div className="text-lg font-extrabold text-primary mt-0.5">{adminUsersCount}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-card border border-border text-center col-span-2 sm:col-span-1">
-                  <div className="text-[10px] text-destructive font-bold uppercase">TÀI KHOẢN KHÓA</div>
-                  <div className="text-lg font-extrabold text-destructive mt-0.5">{blockedUsersCount}</div>
-                </div>
+              <div className="workspace-summary user-summary" role="group" aria-label="Lọc nhanh tài khoản">
+                {[
+                  ["Tất cả", users.length, "all"],
+                  ["Sinh viên", studentUsersCount, "student"],
+                  ["Kiểm duyệt viên", moderatorUsersCount, "moderator"],
+                  ["Quản trị viên", adminUsersCount, "admin"],
+                  ["Đã khóa", blockedUsersCount, "blocked"],
+                ].map(([label, count, key]) => {
+                  const role = key === "blocked" ? "all" : key;
+                  const status = key === "blocked" ? "blocked" : "all";
+                  return (
+                    <button type="button" key={key}
+                      aria-pressed={userRoleFilter === role && userStatusFilter === status}
+                      onClick={() => { setUserRoleFilter(role); setUserStatusFilter(status); setUserQuery(""); }}>
+                      <span>{label}</span><strong>{count}</strong>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Users Table Card */}
-              <Card className="bg-card border-border/80 text-foreground rounded-2xl shadow-xs overflow-hidden">
+              <Card className="user-directory bg-card border-border/80 text-foreground rounded-2xl shadow-xs overflow-hidden">
                 <CardHeader className="border-b border-border/60 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                       <Users className="w-4 h-4 text-primary" />
-                      <span>Danh sách tài khoản ({users.length})</span>
+                      <span>Tài khoản ({visibleUsers.length})</span>
                     </CardTitle>
-                    <CardDescription className="text-xs text-muted-foreground">
-                      Tìm kiếm, lọc thành viên theo vai trò và trạng thái
-                    </CardDescription>
+
                   </div>
 
                   {/* Filter & Search Bar */}
@@ -1821,16 +1823,16 @@ export default function AdminDashboard() {
                     <div className="relative w-full sm:w-56">
                       <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-3.5 h-3.5" />
                       <Input
-                        placeholder="Tìm theo tên hoặc email..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        aria-label="Tìm theo tên hoặc email" placeholder="Tìm theo tên hoặc email"
+                        value={userQuery}
+                        onChange={(e) => setUserQuery(e.target.value)}
                         className="pl-9 h-9 text-xs bg-card border-border text-foreground rounded-xl focus:border-primary"
                       />
                     </div>
 
                     {/* Role Filter */}
                     <Select value={userRoleFilter} onValueChange={setUserRoleFilter}>
-                      <SelectTrigger className="w-[140px] h-9 text-xs bg-card border-border text-foreground rounded-xl">
+                      <SelectTrigger aria-label="Lọc vai trò" className="w-[140px] h-9 text-xs bg-card border-border text-foreground rounded-xl">
                         <SelectValue placeholder="Vai trò" />
                       </SelectTrigger>
                       <SelectContent className="bg-card border-border text-foreground text-xs">
@@ -1843,23 +1845,23 @@ export default function AdminDashboard() {
 
                     {/* Status Filter */}
                     <Select value={userStatusFilter} onValueChange={setUserStatusFilter}>
-                      <SelectTrigger className="w-[130px] h-9 text-xs bg-card border-border text-foreground rounded-xl">
+                      <SelectTrigger aria-label="Lọc trạng thái" className="w-[150px] h-9 text-xs bg-card border-border text-foreground rounded-xl">
                         <SelectValue placeholder="Trạng thái" />
                       </SelectTrigger>
                       <SelectContent className="bg-card border-border text-foreground text-xs">
-                        <SelectItem value="all">Tất cả</SelectItem>
+                        <SelectItem value="all">Mọi trạng thái</SelectItem>
                         <SelectItem value="active">Hoạt động</SelectItem>
                         <SelectItem value="blocked">Bị khóa</SelectItem>
                       </SelectContent>
                     </Select>
 
                     {/* Reset Filters */}
-                    {(searchQuery || userRoleFilter !== "all" || userStatusFilter !== "all") && (
+                    {(userQuery || userRoleFilter !== "all" || userStatusFilter !== "all") && (
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => {
-                          setSearchQuery("");
+                          setUserQuery("");
                           setUserRoleFilter("all");
                           setUserStatusFilter("all");
                         }}
@@ -1878,7 +1880,6 @@ export default function AdminDashboard() {
                       <TableHeader className="bg-card/80 text-xs">
                         <TableRow className="border-border">
                           <TableHead className="text-muted-foreground">Thành viên</TableHead>
-                          <TableHead className="text-muted-foreground">Email</TableHead>
                           <TableHead className="text-muted-foreground">Vai trò</TableHead>
                           <TableHead className="text-muted-foreground">Trạng thái</TableHead>
                           <TableHead className="text-muted-foreground">Ngày tham gia</TableHead>
@@ -1886,21 +1887,10 @@ export default function AdminDashboard() {
                         </TableRow>
                       </TableHeader>
                       <TableBody className="text-xs">
-                        {users
-                          .filter((u) => {
-                            const nameMatch = (u.name || "").toLowerCase().includes(searchQuery.toLowerCase());
-                            const emailMatch = (u.email || "").toLowerCase().includes(searchQuery.toLowerCase());
-                            const matchesSearch = nameMatch || emailMatch;
-
-                            const userRole = u.role || "student";
-                            const matchesRole = userRoleFilter === "all" || userRole === userRoleFilter;
-
-                            const userStatus = u.status || "active";
-                            const matchesStatus = userStatusFilter === "all" || userStatus === userStatusFilter;
-
-                            return matchesSearch && matchesRole && matchesStatus;
-                          })
-                          .map((u) => {
+                        {visibleUsers.length === 0 && (
+                          <TableRow><TableCell colSpan={5} className="text-center">Không tìm thấy tài khoản phù hợp.</TableCell></TableRow>
+                        )}
+                        {visibleUsers.map((u) => {
                             const isSelf = u._id === currentAdmin?._id || u._id === currentAdmin?.id;
                             const role = u.role || "student";
                             const status = u.status || "active";
@@ -1923,16 +1913,16 @@ export default function AdminDashboard() {
                                           </span>
                                         )}
                                       </div>
+                                      <p className="user-email">{u.email}</p>
                                     </div>
                                   </div>
                                 </TableCell>
-                                <TableCell className="text-muted-foreground font-mono text-[11px]">{u.email}</TableCell>
                                 <TableCell>
                                   <Badge
                                     variant="outline"
                                     className={`text-[10px] font-semibold ${
                                       role === "admin"
-                                        ? "bg-destructive/15 text-destructive border-destructive/30"
+                                        ? "bg-primary/10 text-primary border-primary/20"
                                         : role === "moderator"
                                         ? "bg-accent/15 text-primary border-primary/30"
                                         : "bg-card text-muted-foreground border-border"

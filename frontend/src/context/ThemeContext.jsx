@@ -22,7 +22,7 @@ export function ThemeProvider({ children }) {
     const root = document.documentElement;
     root.style.colorScheme = theme;
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = theme === "dark" ? "#171c19" : "#f2d9b3";
+    if (themeColor) themeColor.content = theme === "dark" ? "#171c19" : "#faf7ef";
     if (theme === "dark") {
       root.classList.add("dark");
     } else {

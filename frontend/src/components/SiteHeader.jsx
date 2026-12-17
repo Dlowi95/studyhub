@@ -12,11 +12,15 @@ export default function SiteHeader({ user, token, onOpenAuth, onUpload, onLogout
   const authenticated = Boolean(token && user);
   const manages = authenticated && ["admin", "moderator"].includes(user.role);
   const links = [
-    { label: "Trang chủ", to: "/" }, { label: "Học phần", to: "/subjects" },
-    { label: "Thư viện", to: "/#featured" },
+    { label: "Thư viện", to: "/" }, { label: "Học phần", to: "/subjects" },
+    { label: "Hỏi đáp", to: "/#faq" },
     ...(authenticated ? [{ label: "Báo cáo của tôi", to: "/my-reports" }] : []),
   ];
-  const active = (to) => `${location.pathname}${location.hash}` === to;
+  const active = (to) => {
+    if (to === "/subjects") return location.pathname === to || location.pathname.startsWith("/subjects/");
+    if (to === "/") return location.pathname === "/" && location.hash !== "#faq";
+    return location.pathname + location.hash === to;
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setMenuOpen(false); setNotificationsOpen(false); }, 0);
@@ -58,7 +62,7 @@ export default function SiteHeader({ user, token, onOpenAuth, onUpload, onLogout
         </nav>
         <div className="site-actions">
           <button type="button" className="paper-button paper-button-primary header-upload" disabled={authenticated && !uploadsEnabled} title={authenticated && !uploadsEnabled ? "Đang tạm ngưng nhận tài liệu mới" : undefined} onClick={authenticated ? onUpload : () => onOpenAuth("login")}>
-            {authenticated ? <><UploadCloud size={16} /><span>{uploadsEnabled ? "Đăng tài liệu" : "Tạm ngưng đăng"}</span></> : <>Bắt đầu ngay <ArrowUpRight size={16} /></>}
+            {authenticated ? <><UploadCloud size={16} /><span>{uploadsEnabled ? "Đăng tài liệu" : "Tạm ngưng đăng"}</span></> : <>Đăng nhập <ArrowUpRight size={16} /></>}
           </button>
           <ThemeToggle />
           {authenticated && (

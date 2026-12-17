@@ -1,5 +1,9 @@
 # Checklist deploy StudyHub
 
+Trước khi triển khai, đổi mật khẩu Atlas đã chia sẻ qua chat và cập nhật `backend/.env` trên máy. Giữ tên database `studyhub` ở cuối đường dẫn để dùng đúng tài khoản và học phần. Kiểm tra danh sách tệp Git đang theo dõi trong `backend/uploads` trước khi công khai repo. Thư mục `hoc-phan` chỉ dùng trên máy.
+
+Nếu chưa có tên miền, tạo dự án Vercel để lấy địa chỉ trước. Nhập địa chỉ đó vào `CORS_ORIGINS` khi tạo Blueprint Render. Sau khi API hoạt động, cập nhật `VITE_API_URL` và build lại frontend. Kiểm tra cả tài liệu đã đăng từ localhost và tài liệu mới trên Render.
+
 ## Cấu hình dịch vụ
 
 ### Render API
