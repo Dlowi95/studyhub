@@ -422,7 +422,7 @@ export default function UploadDocument() {
             <section className="space-y-3 rounded-2xl border border-border bg-card p-4" aria-label="Chọn bài giảng">
               <div>
                 <h3 className="text-sm font-bold text-foreground">Chọn bài giảng có sẵn</h3>
-                <p className="mt-1 text-xs text-muted-foreground">Các định dạng của cùng bài sẽ nằm chung một trang tài liệu.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Dùng khi bài giảng đã có trên StudyHub (VD: PPTX) và bạn muốn bổ sung định dạng khác (VD: PDF, DOCX) để gộp chung vào một trang tài liệu.</p>
               </div>
               {selectedResource ? (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">

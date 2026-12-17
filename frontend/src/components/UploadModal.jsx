@@ -418,6 +418,7 @@ export default function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                   <button type="button" onClick={() => { setUploadMode("variant"); setBatchFiles([]); setError(""); }} className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-2.5 text-[10px] font-semibold ${uploadMode === "variant" ? "bg-card text-primary shadow-xs" : "text-muted-foreground"}`}><Layers3 size={13} /> Thêm định dạng</button>
                 </div>
                 {uploadMode === "batch" && <p className="rounded-lg bg-primary/5 px-3 py-2 text-[10px] leading-relaxed text-muted-foreground">Dùng khi mỗi file là một bài/chương khác nhau trong cùng học phần. Nếu là cùng một bài ở DOCX, PDF..., chọn “Thêm định dạng”.</p>}
+                {uploadMode === "variant" && <p className="rounded-lg bg-primary/5 px-3 py-2 text-[10px] leading-relaxed text-muted-foreground">Dùng khi bài giảng đã có trên StudyHub (VD: PPTX) và bạn muốn bổ sung thêm một định dạng khác (VD: PDF, DOCX) để gộp chung vào đúng bài đó.</p>}
                 <Label className="text-xs font-semibold text-foreground ">{uploadMode === "batch" ? "Chọn file cho từng bài giảng (tối đa 10 file)" : "Bước 1: Chọn file từ thiết bị"}</Label>
                 <label onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
                   event.preventDefault();
